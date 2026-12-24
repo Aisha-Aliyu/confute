@@ -33,12 +33,45 @@ def test_a_link_cannot_lead_out_of_the_folder(origin: Origin) -> None:
         assert notes.read_text() == "/etc/passwd"
 
 
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "core.hooksPath=.",
+        "diff.external=./post-checkout",
+        "filter.tidy.smudge=./post-checkout",
+    ],
+)
+def test_personal_settings_cannot_run_a_file_of_the_repository(
+    setting: str, origin: Origin, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = tmp_path / "ran"
+    program = origin.folder / "post-checkout"  # git runs a hook of that name
+    program.write_text(f"#!/bin/sh\ntouch {ran}\n")
+    program.chmod(0o755)
+    (origin.folder / ".gitattributes").write_text("*.py filter=tidy\n")
+    before = origin.commit_all()
+    (origin.folder / "shop.py").write_text("PRICE = 1\n")
+    after = origin.commit_all()
+    settings = tmp_path / "gitconfig"
+    command = ["git", "config", "--file", str(settings), *setting.split("=")]
+    subprocess.run(command, check=True)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+
+    with check_out(REF, before, after) as code:
+        assert (code.after / "shop.py").read_text() == "PRICE = 1\n"
+        assert "+PRICE = 1" in code.diff()
+
+    assert not ran.exists()
+
+
+# git sets these for its hooks.
+@pytest.mark.parametrize("name", ["GIT_DIR", "GIT_OBJECT_DIRECTORY"])
 def test_leaves_the_repository_of_a_git_hook_alone(
-    origin: Origin, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    name: str, origin: Origin, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     commit = origin.commit({"shop.py": "PRICE = 1\n"})
     theirs = tmp_path / "theirs"
-    monkeypatch.setenv("GIT_DIR", str(theirs))  # git sets this for its hooks
+    monkeypatch.setenv(name, str(theirs))
 
     with check_out(REF, commit, commit) as code:
         assert (code.after / "shop.py").exists()
@@ -56,7 +89,7 @@ def test_says_when_a_commit_is_not_there(origin: Origin) -> None:
         pass
 
 
-def test_the_token_stays_off_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_the_download_gets_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[list[str], dict[str, str]]] = []
 
     def record(command: list[str], *, env: dict[str, str], **_: Any) -> Any:
@@ -64,16 +97,19 @@ def test_the_token_stays_off_the_command_line(monkeypatch: pytest.MonkeyPatch) -
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
     monkeypatch.setattr(subprocess, "run", record)
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("GIT_SSL_CAINFO", "company.pem")
     with check_out(REF, "a" * 40, "b" * 40, "secret"):
         pass
 
     login = b64encode(b"x-access-token:secret").decode()
-    for command, _ in calls:
-        assert "secret" not in " ".join(command)
-        assert login not in " ".join(command)
-    given_the_token = [command for command, env in calls if login in str(env)]
-    assert len(given_the_token) == 1
-    assert "fetch" in given_the_token[0]
+    for command, env in calls:
+        assert "secret" not in f"{command} {env}"
+        assert login not in str(command)
+    ((command, env),) = [call for call in calls if login in str(call)]
+    assert "fetch" in command
+    assert env["GIT_SSL_CAINFO"] == "company.pem"
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
 
 
 def test_says_when_git_is_missing(

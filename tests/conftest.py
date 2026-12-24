@@ -42,6 +42,9 @@ class Origin:
 def origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Origin:
     monkeypatch.setattr("confute.checkout.HOST", tmp_path.as_uri())
     # Leave out personal git settings. Signing commits, for one, would fail here.
+    # When a hook runs the tests, git also points at the repository of that hook.
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     return Origin(tmp_path)

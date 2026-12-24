@@ -11,8 +11,16 @@ from confute.pull_request import PullRequestRef
 
 HOST = "https://github.com"
 
-# Git sets these for its hooks, and they point at the repository of the hook.
-_NOT_OURS = {"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+# What a download may need from the environment. Other variables of git can lead to
+# another repository, for example when a hook starts Confute.
+_NETWORK = (
+    "GIT_ASKPASS",
+    "GIT_CONFIG_",
+    "GIT_HTTP_",
+    "GIT_PROXY_",
+    "GIT_SSH",
+    "GIT_SSL_",
+)
 
 
 class CheckoutError(Exception):
@@ -28,7 +36,7 @@ class Checkout:
     commits: tuple[str, str]
 
     def diff(self, *arguments: str) -> str:
-        return _git(self.after, "diff", "--no-ext-diff", *self.commits, *arguments)
+        return _git(self.after, "diff", *self.commits, *arguments)
 
 
 @contextmanager
@@ -43,20 +51,21 @@ def check_out(
         _git(
             repository,
             *("fetch", "--quiet", "--depth=1", "--no-tags", url, before, after),
-            token=token,
+            environment=_for_the_network(token),
         )
         for name, commit in ("before", before), ("after", after):
             _git(repository, "worktree", "add", "--quiet", f"../{name}", commit)
         yield Checkout(root / "before", root / "after", (before, after))
 
 
-def _git(folder: Path, *arguments: str, token: str = "") -> str:
+def _for_the_network(token: str) -> dict[str, str]:
+    """An environment with your own settings, which may name a proxy."""
     environment = {
-        name: value for name, value in os.environ.items() if name not in _NOT_OURS
-    } | {
-        "GIT_TERMINAL_PROMPT": "0",  # fail instead of asking for a password
-        "GIT_LFS_SKIP_SMUDGE": "1",  # large files stay where they are
+        name: value
+        for name, value in os.environ.items()
+        if name.startswith(_NETWORK) or not name.startswith(("GIT_", "GITHUB_"))
     }
+    environment["GIT_TERMINAL_PROMPT"] = "0"  # fail instead of asking for a password
     if token:
         # Not on the command line, where other users of the machine could read it.
         login = b64encode(f"x-access-token:{token}".encode()).decode()
@@ -65,14 +74,22 @@ def _git(folder: Path, *arguments: str, token: str = "") -> str:
             "GIT_CONFIG_KEY_0": f"http.{HOST}/.extraHeader",
             "GIT_CONFIG_VALUE_0": f"Authorization: Basic {login}",
         }
-    command = [
-        "git",
-        # Some people have a hook that installs whatever was just checked out.
-        *("-c", "core.hooksPath=/dev/null"),
-        # Links are written as plain files, so none can lead out of the folder.
-        *("-c", "core.symlinks=false"),
-        *arguments,
-    ]
+    return environment
+
+
+def _git(
+    folder: Path, *arguments: str, environment: dict[str, str] | None = None
+) -> str:
+    # Links are written as plain files, so none can lead out of the folder.
+    command = ["git", "-c", "core.symlinks=false", *arguments]
+    if environment is None:
+        # No settings of your own. A hook or a filter in them would run on files
+        # from the pull request, and could even be one of those files.
+        environment = {
+            "PATH": os.environ.get("PATH", os.defpath),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
     try:
         done = subprocess.run(  # noqa: S603  (a list, so no shell reads it)
             command, cwd=folder, env=environment, capture_output=True, timeout=120

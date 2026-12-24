@@ -79,6 +79,7 @@ A few attacks this has to stop:
 - A pull request adds a `.env` file that points the API address somewhere else. Confute never loads `.env` files by itself.
 - A title contains terminal control codes. They are stripped before printing.
 - A link in the repository points at a private key on the machine. The checkout writes links as small text files, so none of them leads anywhere.
+- Your own git settings name a hook or a filter, and the pull request brings a file of that name. The files are written without your settings, so nothing runs.
 - A Python file is written to choke the parser. Files over 1 MB are skipped, and so is anything the parser gives up on. The map says which.
 - A pull request from a fork changes the workflow to print the secrets. Confute uses GitHub's `pull_request` event, which gives forks no secrets. It must never be switched to `pull_request_target` with the fork's code checked out.
 
