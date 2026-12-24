@@ -1,6 +1,7 @@
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Annotated, Any, Self, TypedDict
 
 import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
@@ -8,8 +9,9 @@ from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 from confute.errors import ReadableError
 from confute.pull_request import PullRequestRef
 
+_HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 _ERRORS = {
-    401: "GitHub did not accept GITHUB_TOKEN. It may have expired.",
+    401: "GitHub did not accept GITHUB_TOKEN. It is missing, wrong or expired.",
     404: "GitHub has no such pull request, or it is private and needs a GITHUB_TOKEN.",
 }
 
@@ -40,14 +42,40 @@ class ChangedFile(BaseModel, frozen=True):
     status: str
     additions: int
     deletions: int
+    patch: str = ""  # GitHub leaves it out when it is very long
+
+    def lines(self) -> Iterator[int]:
+        """The lines of the new version that GitHub shows in the diff."""
+        for first, count in _HUNK.findall(self.patch):
+            yield from range(int(first), int(first) + int(count or 1))
+
+
+class Comment(BaseModel, frozen=True):
+    id: int
+    author: str = Field(default="", validation_alias=AliasPath("user", "login"))
+    body: str
+
+
+class NewComment(TypedDict):
+    path: str
+    line: int
+    body: str
 
 
 class _Comparison(BaseModel, frozen=True):
     merge_base: CommitId = Field(validation_alias=AliasPath("merge_base_commit", "sha"))
 
 
+class _Viewer(BaseModel, frozen=True):
+    login: str = Field(validation_alias=AliasPath("data", "viewer", "login"))
+
+
+class _Problem(BaseModel, frozen=True):
+    message: str
+
+
 class GitHub:
-    """Read-only access to pull requests through the REST API."""
+    """Pull requests on GitHub, and comments on them."""
 
     def __init__(
         self, token: str = "", transport: httpx.BaseTransport | None = None
@@ -74,24 +102,58 @@ class GitHub:
         self._http.close()
 
     def pull_request(self, ref: PullRequestRef) -> PullRequest:
-        return _parse(PullRequest, self._get(_path(ref)))
+        return _parse(PullRequest, self._ask("GET", _path(ref)))
 
     def changed_files(self, ref: PullRequestRef) -> Iterator[ChangedFile]:
-        url: str | None = f"{_path(ref)}/files?per_page=100"
-        while url:
-            page = self._get(url)
-            yield from _parse(list[ChangedFile], page)
-            url = page.links.get("next", {}).get("url")
+        return self._pages(list[ChangedFile], f"{_path(ref)}/files?per_page=100")
+
+    def comments(self, ref: PullRequestRef) -> Iterator[Comment]:
+        """The comments on lines of the code."""
+        return self._pages(list[Comment], f"{_path(ref)}/comments?per_page=100")
 
     def merge_base(self, ref: PullRequestRef, pull: PullRequest) -> str:
         """The commit the branch grew out of. Its base may have moved on since."""
         commits = f"{pull.base_commit}...{pull.head_commit}"
-        page = self._get(f"/repos/{ref.owner}/{ref.repo}/compare/{commits}?per_page=1")
-        return _parse(_Comparison, page).merge_base
+        url = f"/repos/{ref.owner}/{ref.repo}/compare/{commits}?per_page=1"
+        return _parse(_Comparison, self._ask("GET", url)).merge_base
 
-    def _get(self, url: str) -> httpx.Response:
+    def login(self) -> str:
+        """Whose token this is. In a workflow, only GraphQL has the answer."""
+        question = {"query": "{ viewer { login } }"}
+        return _parse(_Viewer, self._ask("POST", "/graphql", question)).login
+
+    def post_review(
+        self,
+        ref: PullRequestRef,
+        commit: str,
+        text: str,
+        comments: Sequence[NewComment],
+    ) -> None:
+        """Post everything together, so that people get one message about it."""
+        review = {
+            "commit_id": commit,
+            "event": "COMMENT",
+            "body": text,
+            "comments": [{"side": "RIGHT", **comment} for comment in comments],
+        }
+        self._ask("POST", f"{_path(ref)}/reviews", review)
+
+    def edit_comment(self, ref: PullRequestRef, number: int, text: str) -> None:
+        url = f"/repos/{ref.owner}/{ref.repo}/pulls/comments/{number}"
+        self._ask("PATCH", url, {"body": text})
+
+    def _pages[Item](self, shape: type[list[Item]], start: str) -> Iterator[Item]:
+        url: str | None = start
+        while url:
+            page = self._ask("GET", url)
+            yield from _parse(shape, page)
+            url = page.links.get("next", {}).get("url")
+
+    def _ask(
+        self, method: str, url: str, data: dict[str, Any] | None = None
+    ) -> httpx.Response:
         try:
-            response = self._http.get(url)
+            response = self._http.request(method, url, json=data)
         except httpx.RequestError as error:
             # The error can quote the headers, and one of them is the token. So keep it
             # out of the message, and out of any traceback too.
@@ -126,4 +188,10 @@ def _explain(response: httpx.Response) -> str:
             f" {datetime.fromtimestamp(int(reset), UTC):%H:%M} UTC."
             " Setting GITHUB_TOKEN raises it."
         )
-    return _ERRORS.get(status, f"GitHub answered with HTTP {status}.")
+    if status in _ERRORS:
+        return _ERRORS[status]
+    try:
+        problem = _Problem.model_validate_json(response.content).message
+    except ValidationError:
+        problem = ""
+    return f"GitHub answered with HTTP {status}. {problem}".strip()
