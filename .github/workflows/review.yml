@@ -6,13 +6,12 @@ on:
     inputs:
       pull_request:
         description: A pull request link, or OWNER/REPO#NUMBER
-        default: "pallets/click#3030"
+        default: "marshmallow-code/marshmallow#2894"
         required: true
       model:
-        description: Another Claude model than the usual one
-      budget:
-        description: Stop when the model has cost this many dollars
-        default: "1"
+        description: A model on openrouter.ai. The ones that end in ":free" cost nothing
+        default: "nvidia/nemotron-3.5-super-vl:free"
+        required: true
 
 permissions:
   contents: read
@@ -28,9 +27,11 @@ jobs:
           persist-credentials: false
       - uses: ./
         with:
-          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          provider-url: https://openrouter.ai/api
+          provider-key: ${{ secrets.OPENROUTER_API_KEY }}
           pull-request: ${{ inputs.pull_request }}
           model: ${{ inputs.model }}
-          budget: ${{ inputs.budget }}
+          # The SDK has no price for these models and guesses a high one. With the
+          # usual budget of 1 it would stop a free review halfway.
+          budget: 10
           comment: false

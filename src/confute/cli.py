@@ -72,9 +72,7 @@ def _parser() -> argparse.ArgumentParser:
         help="part of the error you predict, like 'assert 90 == 100'",
     )
     review = add("review", _review, "look for bugs and print the ones it can prove")
-    review.add_argument(
-        "--model", default=MODEL, help="the Claude model to use (%(default)s)"
-    )
+    review.add_argument("--model", default=MODEL, help="the model to use (%(default)s)")
     review.add_argument(
         "--budget",
         default=BUDGET,

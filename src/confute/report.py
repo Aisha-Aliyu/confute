@@ -41,5 +41,9 @@ def _summary(review: Review) -> str:
     counts = Counter(review.verdicts)
     tried = ", ".join(f"{count} {verdict}" for verdict, count in counts.items())
     work = review.investigation
-    cost = "unknown" if work.cost is None else f"${work.cost:.2f} in {work.steps} steps"
+    cost = "unknown" if work.cost is None else f"${work.cost:.2f}"
+    if work.cost is None and work.tokens:
+        cost += f", {work.tokens:,} tokens"
+    if work.steps:
+        cost += f" in {work.steps} steps"
     return f"Claims tested: {tried or 'none'}. Cost: {cost}."

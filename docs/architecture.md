@@ -86,7 +86,7 @@ A proof has a limit. It shows that the change makes this test fail, and the mode
 | What the model says | No | It can read files in the checkout and ask for a test. It has no shell, no web access and no way to write files |
 | Comments on the pull request | Only Confute's own | [Decision 7](decisions/0007-let-the-test-decide.md) has the reason |
 | The test container | No | No network, no tokens, no write access to the code, and limits on memory, processes and time. [Decision 5](decisions/0005-run-tests-without-a-network.md) has the reasons |
-| Confute itself | Yes | It has the GitHub token. The agent runs in a process of its own, which gets the model key, because it has to call the model, and doesn't get the GitHub token |
+| Confute itself | Yes | It has the GitHub token. The agent runs in a process of its own, which gets the key for the model, because it has to call it. It doesn't get the GitHub token, and no key for Claude when the model is from another company |
 
 A few attacks this has to stop:
 
@@ -112,9 +112,11 @@ A few attacks this has to stop:
 | GitHub's rate limit is used up | The message says when it resets |
 | The code can't be downloaded, or takes over two minutes | The command ends with git's own explanation |
 | A changed file isn't valid Python | The map lists it as skipped and carries on with the rest |
-| The model's API fails | The SDK tries again for about 15 seconds, then the review ends |
+| The model doesn't answer, or its limit per minute is used up | The SDK tries again for about a minute, and Confute says what it is waiting for. Then the review ends |
+| The key for the model is wrong | The review ends at once |
+| A review takes more than 20 minutes or 60 steps | It ends |
 | The review ends early, for any reason | It keeps what was proven and says that it is partial. If nothing was tested yet, the command fails with the reason |
-| The SDK is older than the model and doesn't know its price | The report says that the cost is unknown. The budget is kept with a guess |
+| The SDK doesn't know the price of the model, because the model is newer or from another company | The report gives the number of tokens instead of a cost. The budget is kept with a guess, which is high |
 | Docker is missing, or the container can't start | The review ends with Docker's own explanation. It never falls back to running tests outside the container |
 | A dependency can't be installed | The review stops with uv's explanation |
 | The branch gets new commits during a review | Nothing is posted, since it would be about old code. The next review looks at the new commits |
@@ -125,7 +127,7 @@ Exit codes: 0 when the command did its job, whatever the verdict, 1 when somethi
 
 ## Data
 
-Confute keeps no data of its own. A review sends the title, the description, the change and the files that the agent opens to Claude, with your key. It produces one JSON report, which stays on your machine or in your workflow run. The report has a version number, because the website will read reports written by older releases.
+Confute keeps no data of its own. A review sends the title, the description, the change and the files that the agent opens to the model, with your key. That is Claude, unless you [choose another one](decisions/0008-allow-other-models.md). It produces one JSON report, which stays on your machine or in your workflow run. The report has a version number, because the website will read reports written by older releases.
 
 ## Calls to GitHub
 

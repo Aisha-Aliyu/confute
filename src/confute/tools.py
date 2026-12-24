@@ -28,7 +28,7 @@ class Read(BaseModel, frozen=True):
 
     path: str = Field(description="From the top of the repository, like src/shop.py")
     first_line: int = Field(default=1, ge=1)
-    last_line: int = Field(default=MOST_LINES, ge=1)
+    last_line: int | None = Field(default=None, ge=1)
     version: Literal["new", "old"] = "new"
 
 
@@ -89,14 +89,14 @@ class Tools:
     ) -> None:
         self._folders = {"new": code.after.resolve(), "old": code.before.resolve()}
         self._prove = prove
-        self._tell = tell
+        self.tell = tell
         self.findings: list[Finding] = []
         self.verdicts: list[Verdict] = []
 
     def read_code(self, wanted: Read) -> str:
         lines = self._lines(wanted.path, wanted.version)
         first = wanted.first_line
-        last = min(wanted.last_line, len(lines), first + MOST_LINES - 1)
+        last = min(wanted.last_line or len(lines), len(lines), first + MOST_LINES - 1)
         shown = [
             f"{number:>5}  {lines[number - 1][:WIDEST]}"
             for number in range(first, last + 1)
@@ -120,13 +120,13 @@ class Tools:
             "rule_path": self._name(claim.rule_path),
         }
         claim = claim.model_copy(update=names)
-        self._tell(f"testing: {claim.claim}")
+        self.tell(f"testing: {claim.claim}")
         try:
             proof = self._prove(claim.test, claim.prediction)
         except ValueError as error:
             raise ToolError(str(error)) from error
         self.verdicts.append(proof.verdict)
-        self._tell(f"{proof.verdict}. {proof.reason}")
+        self.tell(f"{proof.verdict}. {proof.reason}")
         if proof.verdict is Verdict.PROVEN:
             self.findings.append(Finding(claim, rule, proof))
         runs = {"Old code": proof.before, "New code": proof.after}
@@ -144,8 +144,7 @@ class Tools:
 
     def _name(self, path: str) -> str:
         """The path as GitHub writes it, so "shop.py" for "./shop.py"."""
-        folder = self._folders["new"]
-        return (folder / path).resolve().relative_to(folder).as_posix()
+        return self._file(path, "new").relative_to(self._folders["new"]).as_posix()
 
     def _line(self, path: str, number: int) -> str:
         line = "".join(self._lines(path, "new")[number - 1 : number]).strip()
@@ -154,12 +153,15 @@ class Tools:
         return line[:WIDEST]
 
     def _lines(self, path: str, version: Literal["new", "old"]) -> list[str]:
-        folder = self._folders[version]
+        file = self._file(path, version)
         # The model picked this path, and the pull request may have talked it into it.
-        file = (folder / path).resolve()
-        if not file.is_relative_to(folder) or not file.is_file():
+        if not file.is_relative_to(self._folders[version]) or not file.is_file():
             raise ToolError(f"There is no file {path} in the {version} code.")
         return _read(file).splitlines()
+
+    def _file(self, path: str, version: Literal["new", "old"]) -> Path:
+        # A test sees the project in /code, so models tend to use that name here too.
+        return (self._folders[version] / path.removeprefix("/code/")).resolve()
 
 
 def _read(file: Path) -> str:

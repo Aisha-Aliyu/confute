@@ -10,11 +10,15 @@ inputs:
     description: A key for Claude, from platform.claude.com
   claude-code-oauth-token:
     description: Instead of a key, a token for your Claude plan
+  provider-url:
+    description: To use a model of another company, the address where it answers in Anthropic's format
+  provider-key:
+    description: The key for that address
   pull-request:
     description: The pull request to review, if it is not the one that started the workflow
     default: ${{ github.event.pull_request.html_url }}
   model:
-    description: Another Claude model than the usual one
+    description: Another model than the usual one
   budget:
     description: Stop when the model has cost this many dollars. If you leave it out, 1
   comment:
@@ -31,14 +35,16 @@ runs:
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
+        ANTHROPIC_BASE_URL: ${{ inputs.provider-url }}
+        ANTHROPIC_AUTH_TOKEN: ${{ inputs.provider-key }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         PULL_REQUEST: ${{ inputs.pull-request }}
         MODEL: ${{ inputs.model }}
         BUDGET: ${{ inputs.budget }}
         COMMENT: ${{ inputs.comment }}
       run: |
-        if [ -z "$ANTHROPIC_API_KEY$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-          echo "::notice title=Not reviewed::Confute got no key for Claude. GitHub never gives one to pull requests from forks or from Dependabot."
+        if [ -z "$ANTHROPIC_API_KEY$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_AUTH_TOKEN" ]; then
+          echo "::notice title=Not reviewed::Confute got no key for a model. GitHub never gives one to pull requests from forks or from Dependabot."
           exit
         fi
         pipx run uv==0.13.17 sync --project "$GITHUB_ACTION_PATH" --locked --no-dev

@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import signal
+import time
 from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
@@ -214,19 +215,58 @@ def test_says_so_when_the_agent_dies(
 def test_says_why_the_model_did_not_answer(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("confute.agent.RETRIES", 0)
+    with pytest.raises(AgentError, match="402 Not today"):
+        run([402], tools(code), monkeypatch)
 
-    with pytest.raises(AgentError, match="Invalid API key"):
+
+def test_does_not_insist_when_the_key_is_wrong(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(AgentError, match="doesn't accept the key"):
         run([401], tools(code), monkeypatch)
+
+
+def test_says_what_it_is_waiting_for(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said: list[str] = []
+    desk = Tools(code, lambda test, prediction: PROVEN, said.append)
+
+    run([429, say("Done.")], desk, monkeypatch)
+
+    assert said == ["no answer from the model (rate_limit), next try in 1 s"]
 
 
 def test_asks_for_a_key_when_there_is_none(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN")
 
-    with pytest.raises(AgentError, match="needs ANTHROPIC_API_KEY"):
-        run([], tools(code), monkeypatch)
+    with pytest.raises(AgentError, match="needs a key"):
+        asyncio.run(investigate("Look at this.", tools(code), MODEL, 1.0))
+
+
+def test_a_key_for_claude_does_not_go_to_another_provider(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "for Claude")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "for Claude")
+
+    _, model = run([say("Done.")], tools(code), monkeypatch)
+
+    (headers,) = model.headers
+    assert headers["Authorization"] == "Bearer not a real key"
+    assert "for Claude" not in str(headers)
+
+
+def test_another_provider_needs_a_key_of_its_own(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "for Claude")
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN")
+
+    with pytest.raises(AgentError, match="belong together"):
+        run([say("Done.")], tools(code), monkeypatch)
 
 
 def test_stops_when_the_budget_is_used_up(
@@ -241,11 +281,38 @@ def test_stops_when_the_budget_is_used_up(
     assert len(desk.findings) == 1
 
 
+def test_does_not_work_forever(code: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("confute.agent.LONGEST", 1)
+
+    def prove(test: str, prediction: str) -> Proof:
+        time.sleep(2)
+        return PROVEN
+
+    desk = Tools(code, prove, lambda text: None)
+
+    result, _ = run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
+
+    assert result.stopped.startswith("It took longer than")
+
+
 def test_only_gives_a_cost_that_it_knows(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     known, _ = run([say("Done.")], tools(code), monkeypatch)
-    unknown, _ = run([say("Done.")], tools(code), monkeypatch, name="claude-next")
+    unknown, _ = run([say("Done.")], tools(code), monkeypatch, name="other/model")
 
     assert known.cost  # so the SDK also knows the model that Confute uses by itself
     assert unknown.cost is None
+    assert unknown.tokens == 101
+
+
+def test_admits_that_a_budget_can_be_a_guess(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = [use("read_code", path="shop.py")] * 3
+
+    result, _ = run(
+        script, tools(code), monkeypatch, tokens=200_000, name="other/model"
+    )
+
+    assert result.stopped.startswith("The budget ran out. The price of this model is")

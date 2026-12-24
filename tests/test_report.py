@@ -55,6 +55,14 @@ def test_says_when_there_is_nothing_to_report() -> None:
     ]
 
 
+def test_gives_the_tokens_when_nobody_knows_the_cost() -> None:
+    lines = list(report(Review([], [], Investigation(None, 14, 213_500))))
+
+    assert (
+        lines[-1] == "Claims tested: none. Cost: unknown, 213,500 tokens in 14 steps."
+    )
+
+
 def test_admits_that_a_review_ended_early() -> None:
     work = Investigation(stopped="The agent stopped: it died.")
 

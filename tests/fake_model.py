@@ -24,6 +24,7 @@ class FakeModel(ThreadingHTTPServer):
         self.script = list(script)  # a number stands for that HTTP error
         self.tokens = tokens
         self.requests: list[dict[str, Any]] = []
+        self.headers: list[dict[str, str]] = []
         self.url = f"http://127.0.0.1:{self.server_port}"
 
     def text(self) -> str:
@@ -37,9 +38,10 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.requests.append(json.loads(body))
+        self.server.headers.append(dict(self.headers))
         step = self.server.script.pop(0) if self.server.script else say("Done.")
         if isinstance(step, int):
-            message = {"type": "authentication_error", "message": "invalid x-api-key"}
+            message = {"type": "api_error", "message": "Not today."}
             self._begin(step, "application/json")
             self.wfile.write(json.dumps({"type": "error", "error": message}).encode())
             return
