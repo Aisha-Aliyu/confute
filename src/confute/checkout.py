@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from confute.errors import ReadableError
 from confute.pull_request import PullRequestRef
 
 HOST = "https://github.com"
@@ -23,8 +24,7 @@ _NETWORK = (
 )
 
 
-class CheckoutError(Exception):
-    """Something the person running the command can read and act on."""
+class CheckoutError(ReadableError): ...
 
 
 @dataclass(frozen=True, slots=True)

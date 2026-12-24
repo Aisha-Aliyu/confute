@@ -11,7 +11,9 @@ from threading import Timer
 from time import monotonic
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ValidationError
+
+from confute.errors import ReadableError
 
 SECONDS = 60
 PATIENCE = 30  # seconds on top, for a Docker that hangs
@@ -39,14 +41,11 @@ _LOCKED = (
 type Outcome = Literal["passed", "failed", "missing", "skipped", "crashed", "timed out"]
 
 
-class SandboxError(Exception):
-    """Something the person running the command can read and act on."""
+class SandboxError(ReadableError): ...
 
 
-class Run(BaseModel):
+class Run(BaseModel, frozen=True):
     """What happened to one test on one version of the code."""
-
-    model_config = ConfigDict(frozen=True)
 
     outcome: Outcome
     error: str = ""
