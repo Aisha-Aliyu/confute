@@ -13,4 +13,3 @@ RUN uv pip install --quiet --no-build -r requirements.txt
 
 WORKDIR /code
 ENV HOME=/tmp PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
-ENTRYPOINT ["python", "/confute/witness.py"]

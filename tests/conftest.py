@@ -8,8 +8,8 @@ import pytest
 def _docker_runs() -> bool:
     command = ["docker", "info"]
     try:
-        return subprocess.run(command, capture_output=True).returncode == 0
-    except FileNotFoundError:
+        return subprocess.run(command, capture_output=True, timeout=20).returncode == 0
+    except FileNotFoundError, subprocess.TimeoutExpired:
         return False
 
 

@@ -206,10 +206,13 @@ def test_prove_says_when_the_sandbox_does_not_work(
 def test_prove_checks_its_arguments_first(
     test: str, prediction: str, complaint: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    fake = FakeGitHub()
+
     with pytest.raises(SystemExit) as stop:
-        main(["prove", "amina/shop#7", test, "--expect", prediction], FakeGitHub())
+        main(["prove", "amina/shop#7", test, "--expect", prediction], fake)
 
     assert stop.value.code == 2
+    assert fake.requests == []
     assert complaint in capsys.readouterr().err
 
 

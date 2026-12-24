@@ -1,17 +1,23 @@
 import subprocess
 from pathlib import Path
 from secrets import token_hex
-from time import monotonic
+from time import monotonic, sleep
+from typing import Any
 
 import pytest
 from conftest import needs_docker
 
+from confute import sandbox as sandbox_module
 from confute.sandbox import Sandbox, SandboxError
 
 SHOP = """
 import os
 
+NAME = "Corner shop"
 PRICES = {"rice": 900}
+
+
+class Shelf: ...
 
 
 def price(name):
@@ -57,8 +63,16 @@ def sandbox(code: Path) -> Sandbox:
         ("assert shop.price('rice') == 800", "failed", "assert 900 == 800"),
         ("pytest.raises(ValueError, shop.price, 'rice')", "failed", "DID NOT RAISE"),
         ("shop.price('yam')", "failed", "KeyError: 'yam'"),
-        ("shop.total()", "unable", "no attribute 'total'"),
-        ("shop.price('rice', tax=1)", "unable", "unexpected keyword argument"),
+        ("shop.total()", "missing", "no attribute 'total'"),
+        ("shop.Shelf().total()", "missing", "no attribute 'total'"),
+        ("shop.Shelf.total()", "missing", "no attribute 'total'"),
+        ("shop.price('rice', tax=1)", "missing", "unexpected keyword argument"),
+        ("shop.price('rice', 1)", "missing", "takes 1 positional argument"),
+        # Here the code is there, and what it gave back is not what the test needs.
+        ("shop.price('rice').amount", "failed", "no attribute 'amount'"),
+        ("shop.price('rice')['amount']", "failed", "not subscriptable"),
+        ("int(shop.NAME)", "failed", "invalid literal"),
+        ("shop.os.amount", "failed", "no attribute 'amount'"),
         ("pytest.skip('not today')", "skipped", ""),
         ("shop.give_up()", "crashed", ""),
         ("assert 'x' * 500_000 == ''", "failed", "assert 'xxx"),
@@ -75,10 +89,10 @@ def test_says_what_happened(
 
 
 @needs_docker
-def test_a_failed_import_means_the_test_cannot_run(sandbox: Sandbox) -> None:
+def test_a_name_that_cannot_be_imported_is_missing(sandbox: Sandbox) -> None:
     run = sandbox.run("from shop import total\n\n\ndef test_it():\n    total()\n")
 
-    assert run.outcome == "unable"
+    assert run.outcome == "missing"
     assert "cannot import name 'total'" in run.error
 
 
@@ -151,8 +165,8 @@ def test_ordinary_code_can_do_ordinary_things(sandbox: Sandbox, line: str) -> No
         ("while True: pass", "timed out"),
         ("b'x' * 2_000_000_000", "crashed"),
         ("while True: os.write(3, b'x' * 65_536)", "crashed"),
-        ("while os.fork(): pass\n    time.sleep(60)", "unable"),
-        ("open('/tmp/big', 'wb').write(b'x' * 100_000_000)", "unable"),
+        ("while os.fork(): pass\n    time.sleep(60)", "failed"),
+        ("open('/tmp/big', 'wb').write(b'x' * 100_000_000)", "failed"),
     ],
 )
 def test_stops_code_that_takes_too_much(code: Path, greed: str, outcome: str) -> None:
@@ -170,6 +184,15 @@ def test_refuses_a_test_that_docker_would_choke_on(sandbox: Sandbox, test: str) 
         sandbox.run(test)
 
 
+def is_gone(name: str) -> bool:
+    command = ["docker", "ps", "--all", "--quiet", f"--filter=name={name}"]
+    for _ in range(20):
+        if subprocess.check_output(command) == b"":
+            return True
+        sleep(0.5)
+    return False
+
+
 @needs_docker
 def test_leaves_no_container_behind(
     sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
@@ -179,8 +202,49 @@ def test_leaves_no_container_behind(
 
     sandbox.run("def test_it(): ...\n")
 
-    command = ["docker", "ps", "--all", "--quiet", f"--filter=name={name}"]
-    assert subprocess.check_output(command) == b""
+    assert is_gone(name)
+
+
+@needs_docker
+def test_a_forgotten_container_ends_by_itself(
+    code: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = token_hex(8)
+    monkeypatch.setattr("confute.sandbox.token_hex", lambda _: name)
+    sandbox = Sandbox(code, seconds=2)
+    docker = sandbox_module._docker
+
+    def forget(*arguments: str) -> None:
+        if arguments[0] != "rm":
+            docker(*arguments)
+
+    monkeypatch.setattr("confute.sandbox._docker", forget)
+
+    assert sandbox.run("def test_it():\n    while True: pass\n").outcome == "timed out"
+
+    assert is_gone(name)
+
+
+@needs_docker
+def test_cleans_up_when_a_container_cannot_be_watched(
+    sandbox: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = token_hex(8)
+    monkeypatch.setattr("confute.sandbox.token_hex", lambda _: name)
+    start = subprocess.Popen
+
+    def refuse(command: list[str], **options: Any) -> Any:
+        if command[1] == "start":
+            raise OSError("Too many open files")
+        return start(command, **options)
+
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+
+    with pytest.raises(SandboxError, match="Too many open files"):
+        sandbox.run("def test_it(): ...\n")
+
+    monkeypatch.undo()
+    assert is_gone(name)
 
 
 @needs_docker
@@ -265,25 +329,44 @@ def test_says_why_a_container_does_not_start(
 FAKE_DOCKER = """\
 #!/bin/sh
 env >> "$LOG"
+if [ "$1" = start ]; then exec sleep "$SLEEP"; fi
 for word; do
   case "$word" in --iidfile=*) echo image > "${word#*=}" ;; esac
 done
 """
 
 
-def test_docker_never_sees_the_token(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def fake_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "docker").write_text(FAKE_DOCKER)
     (tmp_path / "docker").chmod(0o755)
-    log = tmp_path / "log"
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    monkeypatch.setenv("LOG", str(log))
+    monkeypatch.setenv("LOG", str(tmp_path / "log"))
+    monkeypatch.setenv("SLEEP", "0")
+    return tmp_path
+
+
+def test_does_not_wait_for_a_docker_that_hangs(
+    fake_docker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("confute.sandbox.PATIENCE", 1)
+    monkeypatch.setenv("SLEEP", "60")
+    started = monotonic()
+
+    run = Sandbox(fake_docker, seconds=1).run("def test_it(): ...\n")
+
+    assert run.outcome == "timed out"
+    assert monotonic() - started < 30
+
+
+def test_docker_never_sees_the_token(
+    fake_docker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
 
-    Sandbox(tmp_path).run("def test_it(): ...\n")
+    Sandbox(fake_docker).run("def test_it(): ...\n")
 
-    calls = log.read_text()
+    calls = (fake_docker / "log").read_text()
     assert calls.count("LOG=") == 4  # build, create, start and rm
     assert "secret" not in calls
 
