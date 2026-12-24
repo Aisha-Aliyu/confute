@@ -5,6 +5,7 @@ from typing import Annotated, Self
 import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 
+from confute.errors import ReadableError
 from confute.pull_request import PullRequestRef
 
 _ERRORS = {
@@ -13,8 +14,7 @@ _ERRORS = {
 }
 
 
-class GitHubError(Exception):
-    """Something the person running the command can read and act on."""
+class GitHubError(ReadableError): ...
 
 
 # These are handed to git, where a value starting with a dash would be an option.
@@ -23,6 +23,7 @@ type CommitId = Annotated[str, Field(pattern=r"^[0-9a-f]{40,64}$")]
 
 class PullRequest(BaseModel, frozen=True):
     title: str
+    description: str | None = Field(default=None, validation_alias="body")
     author: str = Field(validation_alias=AliasPath("user", "login"))
     base: str = Field(validation_alias=AliasPath("base", "ref"))
     base_commit: CommitId = Field(validation_alias=AliasPath("base", "sha"))

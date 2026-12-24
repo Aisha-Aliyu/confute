@@ -1,11 +1,13 @@
 import os
 from pathlib import Path
+from threading import Thread
 from typing import Any
 
 import httpx
 import pytest
 from conftest import Origin, needs_docker
 from fake_github import PULL, PULL_PATH, FakeGitHub, compare_path
+from fake_model import FakeModel, say, use
 
 from confute.checkout import CheckoutError
 from confute.cli import main
@@ -36,12 +38,12 @@ def test_show_admits_when_files_are_missing(capsys: pytest.CaptureFixture[str]) 
 def test_show_keeps_control_characters_out_of_the_terminal(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    crafted = httpx.Response(200, json=PULL | {"title": "Fix\x1b[2Jtypo\rmerged"})
+    crafted = httpx.Response(200, json=PULL | {"title": "Fix\x1b[2Jtypo\rmerged\tnow"})
 
     main(["show", "amina/shop#7"], FakeGitHub({PULL_PATH: crafted}))
 
     printed = capsys.readouterr().out
-    assert printed.startswith("amina/shop#7: Fix[2Jtypomerged\n")
+    assert printed.startswith("amina/shop#7: Fix[2Jtypomerged  now\n")
     assert printed.replace("\n", "").isprintable()
 
 
@@ -214,6 +216,58 @@ def test_prove_checks_its_arguments_first(
     assert stop.value.code == 2
     assert fake.requests == []
     assert complaint in capsys.readouterr().err
+
+
+@needs_docker
+def test_review_finds_a_bug_and_proves_it(
+    origin: Origin,
+    signed_out: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    start = origin.commit({"shop.py": "def total(prices):\n    return sum(prices)\n"})
+    head = origin.commit(
+        {"shop.py": 'def total(prices):\n    """Add up."""\n    return prices[0]\n'}
+    )
+    claim = {
+        "claim": "Only the first price is counted.",
+        "path": "shop.py",
+        "line": 3,
+        "rule_path": "shop.py",
+        "rule_line": 2,
+        "test": "import shop\n\n\ndef test_it():\n"
+        "    assert shop.total([90, 10]) == 100\n",
+        "prediction": "assert 90 == 100",
+    }
+
+    with FakeModel([use("prove", **claim), say("Done.")]) as model:
+        Thread(target=model.serve_forever, daemon=True).start()
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", model.url)
+        done = main(["review", "amina/shop#7"], pull_request(start, start, head))
+        model.shutdown()
+
+    assert done == 0
+    printed = capsys.readouterr()
+    assert printed.out.splitlines()[:5] == [
+        "amina/shop#7: Round totals to whole kobo",
+        "",
+        "1. shop.py:3",
+        "   Only the first price is counted.",
+        "",
+    ]
+    assert "Claims tested: 1 proven." in printed.out
+    assert "testing: Only the first price is counted." in printed.err
+
+
+@pytest.mark.parametrize("budget", ["0", "-1", "1000", "nan", "much"])
+def test_review_refuses_a_strange_budget(
+    budget: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["review", "amina/shop#7", f"--budget={budget}"], FakeGitHub())
+
+    assert stop.value.code == 2
+    assert "--budget" in capsys.readouterr().err
 
 
 def test_github_errors_go_to_stderr(capsys: pytest.CaptureFixture[str]) -> None:
