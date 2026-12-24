@@ -1,10 +1,19 @@
 import re
 
 import fake_github
+import pytest
+from conftest import Origin
 
+from confute.agent import AgentError, Investigation
 from confute.change import Change, Touched, Use
+from confute.checkout import check_out
+from confute.errors import ReadableError
 from confute.github import PullRequest
-from confute.review import LONGEST_DIFF, brief
+from confute.proof import Verdict
+from confute.pull_request import PullRequestRef
+from confute.review import LONGEST_DIFF, Review, brief, review
+from confute.sandbox import SandboxError
+from confute.tools import Tools
 
 TOTAL = Touched("shop.py", 3, "total", "changed")
 PULL = PullRequest.model_validate(fake_github.PULL)
@@ -58,3 +67,39 @@ def test_odd_bytes_do_not_reach_the_model() -> None:
     odd = b"caf\xe9".decode(errors="surrogateescape")
 
     brief(PULL, Change([], []), {}, odd).encode()
+
+
+def review_that_breaks_off(
+    origin: Origin,
+    monkeypatch: pytest.MonkeyPatch,
+    error: ReadableError,
+    verdicts: list[Verdict],
+) -> Review:
+    async def break_off(
+        brief: str, tools: Tools, model: str, budget: float
+    ) -> Investigation:
+        tools.verdicts.extend(verdicts)
+        raise error
+
+    monkeypatch.setattr("confute.review.investigate", break_off)
+    monkeypatch.setattr("confute.review.Sandbox", lambda code: None)
+    commit = origin.commit({"shop.py": ""})
+    with check_out(PullRequestRef("amina", "shop", 7), commit, commit) as code:
+        return review(PULL, code, "claude-next", 1.0, lambda text: None)
+
+
+@pytest.mark.parametrize("error", [AgentError("It died."), SandboxError("No Docker.")])
+def test_what_was_tested_survives_a_failure(
+    error: ReadableError, origin: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = review_that_breaks_off(origin, monkeypatch, error, [Verdict.PROVEN])
+
+    assert result.verdicts == [Verdict.PROVEN]
+    assert result.investigation == Investigation(stopped=str(error))
+
+
+def test_a_failure_before_any_test_is_a_failure(
+    origin: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(AgentError, match="It died"):
+        review_that_breaks_off(origin, monkeypatch, AgentError("It died."), [])

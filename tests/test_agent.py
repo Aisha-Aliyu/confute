@@ -1,5 +1,7 @@
 import asyncio
 import json
+import os
+import signal
 from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
@@ -10,6 +12,7 @@ from fake_model import Block, FakeModel, say, use
 
 from confute.agent import AgentError, Investigation, investigate
 from confute.checkout import Checkout
+from confute.cli import MODEL
 from confute.proof import Proof, Verdict
 from confute.sandbox import Run, SandboxError
 from confute.tools import Tools
@@ -21,6 +24,9 @@ PROVEN = Proof(
     before=Run(outcome="passed"),
 )
 pytestmark = pytest.mark.usefixtures("signed_out")
+needs_linux = pytest.mark.skipif(
+    not Path("/proc/self/environ").exists(), reason="needs Linux"
+)
 
 CLAIM = {
     "claim": "The last price is left out.",
@@ -58,14 +64,25 @@ def run(
     monkeypatch: pytest.MonkeyPatch,
     brief: str = "Look at this.",
     tokens: int = 100,
+    name: str = MODEL,
 ) -> tuple[Investigation, FakeModel]:
     with FakeModel(script, tokens) as model:
         Thread(target=model.serve_forever, daemon=True).start()
         monkeypatch.setenv("ANTHROPIC_BASE_URL", model.url)
         try:
-            return asyncio.run(investigate(brief, tools, "claude-opus-5-6", 1.0)), model
+            return asyncio.run(investigate(brief, tools, name, 1.0)), model
         finally:
             model.shutdown()
+
+
+def agent_processes() -> dict[int, bytes]:
+    """The process that the agent runs in, with its environment."""
+    environments: dict[int, bytes] = {}
+    for file in Path("/proc").glob("[0-9]*/environ"):
+        with suppress(OSError):  # processes of others, or gone by now
+            environments[int(file.parent.name)] = file.read_bytes()
+    ours = b"CLAUDE_AGENT_SDK_CLIENT_APP=confute/"
+    return {number: text for number, text in environments.items() if ours in text}
 
 
 def test_a_proven_claim_becomes_a_finding(
@@ -98,34 +115,31 @@ def test_the_model_gets_our_three_tools_and_no_others(
 
     _, model = run([shell, say("Done.")], tools(code), monkeypatch)
 
-    names = {tool["name"] for tool in model.requests[0]["tools"]}
-    assert {name for name in names if name.startswith("mcp__confute__")} == {
+    assert {tool["name"] for tool in model.requests[0]["tools"]} == {
         "mcp__confute__read_code",
         "mcp__confute__search_code",
         "mcp__confute__prove",
+        "DeferredToolPlaceholder",  # added by the SDK, and does nothing
     }
     assert "No such tool available: Bash" in model.text()
 
 
-@pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="needs Linux")
+@needs_linux
 def test_the_agent_does_not_have_the_github_token(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
-    environments: list[bytes] = []
+    found: list[bytes] = []
 
     def look_around(test: str, prediction: str) -> Proof:
-        for file in Path("/proc").glob("[0-9]*/environ"):
-            with suppress(OSError):  # processes of others, or gone by now
-                environments.append(file.read_bytes())
+        found.extend(agent_processes().values())
         return PROVEN
 
     desk = Tools(code, look_around, lambda text: None)
     run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
 
-    ours = b"CLAUDE_AGENT_SDK_CLIENT_APP=confute/"
-    (agent,) = [text for text in environments if ours in text]
-    assert b"secret" not in agent
+    (environment,) = found
+    assert b"secret" not in environment
 
 
 def test_the_name_of_a_file_does_not_bring_it_in(
@@ -181,6 +195,22 @@ def test_a_broken_sandbox_ends_the_review(
         run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
 
 
+@needs_linux
+def test_says_so_when_the_agent_dies(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def kill(test: str, prediction: str) -> Proof:
+        for number in agent_processes():
+            os.kill(number, signal.SIGKILL)
+        return PROVEN
+
+    desk = Tools(code, kill, lambda text: None)
+
+    # The SDK logs a line about a model that it does not know. That is not the reason.
+    with pytest.raises(AgentError, match=r"stopped: Command failed .*-9"):
+        run([use("prove", **CLAIM)], desk, monkeypatch, name="claude-next")
+
+
 def test_says_why_the_model_did_not_answer(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -209,3 +239,13 @@ def test_stops_when_the_budget_is_used_up(
 
     assert result.stopped == "The budget ran out."
     assert len(desk.findings) == 1
+
+
+def test_only_gives_a_cost_that_it_knows(
+    code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known, _ = run([say("Done.")], tools(code), monkeypatch)
+    unknown, _ = run([say("Done.")], tools(code), monkeypatch, name="claude-next")
+
+    assert known.cost  # so the SDK also knows the model that Confute uses by itself
+    assert unknown.cost is None

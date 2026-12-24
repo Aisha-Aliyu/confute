@@ -7,6 +7,7 @@ from secrets import token_hex
 from confute.agent import Investigation, investigate
 from confute.change import Change, Touched, Use, find_uses, read_change
 from confute.checkout import Checkout
+from confute.errors import ReadableError
 from confute.github import PullRequest
 from confute.proof import Proof, Verdict, prove
 from confute.sandbox import Sandbox
@@ -40,7 +41,13 @@ def review(
 
     tools = Tools(code, run, tell)
     text = brief(pull, change, find_uses(code.after, change.touched), code.diff())
-    investigation = asyncio.run(investigate(text, tools, model, budget))
+    try:
+        investigation = asyncio.run(investigate(text, tools, model, budget))
+    except ReadableError as error:
+        if not tools.verdicts:
+            raise
+        # What was proven before the failure is still true.
+        investigation = Investigation(stopped=str(error))
     return Review(tools.findings, tools.verdicts, investigation)
 
 

@@ -10,7 +10,7 @@ on:
         required: true
       model:
         description: The Claude model
-        default: claude-sonnet-5-6
+        default: claude-sonnet-5-5
       budget:
         description: Stop when the model has cost this many dollars
         default: "1"

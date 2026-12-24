@@ -27,7 +27,7 @@ FINDING = Finding(
 def test_shows_everything_needed_to_check_a_finding() -> None:
     verdicts = [Verdict.REFUTED, Verdict.PROVEN, Verdict.REFUTED]
 
-    lines = list(report(Review([FINDING], verdicts, Investigation(0.214, 9, ""))))
+    lines = list(report(Review([FINDING], verdicts, Investigation(0.214, 9))))
 
     assert lines == [
         "1. shop.py:3",
@@ -46,7 +46,7 @@ def test_shows_everything_needed_to_check_a_finding() -> None:
 
 
 def test_says_when_there_is_nothing_to_report() -> None:
-    lines = list(report(Review([], [], Investigation(0.05, 4, ""))))
+    lines = list(report(Review([], [], Investigation(0.05, 4))))
 
     assert lines == [
         "No bug proven.",
@@ -56,8 +56,11 @@ def test_says_when_there_is_nothing_to_report() -> None:
 
 
 def test_admits_that_a_review_ended_early() -> None:
-    work = Investigation(1.0, 30, "The budget ran out.")
+    work = Investigation(stopped="The agent stopped: it died.")
 
-    lines = list(report(Review([], [], work)))
+    lines = list(report(Review([], [Verdict.REFUTED], work)))
 
-    assert lines[-1] == "This review is partial. The budget ran out."
+    assert lines[-2:] == [
+        "Claims tested: 1 refuted. Cost: unknown.",
+        "This review is partial. The agent stopped: it died.",
+    ]

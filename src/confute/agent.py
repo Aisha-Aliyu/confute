@@ -33,9 +33,9 @@ class AgentError(ReadableError): ...
 class Investigation:
     """How the work of the agent went. What it proved is in its tools."""
 
-    cost: float  # in dollars
-    steps: int
-    stopped: str  # why it ended early, empty if it did not
+    cost: float | None = None  # in dollars, None if nobody knows
+    steps: int | None = None
+    stopped: str = ""  # why it ended early, empty if it did not
 
 
 async def investigate(
@@ -98,25 +98,32 @@ async def investigate(
                     if broken:
                         raise broken[0]
                     if isinstance(message, ResultMessage):
-                        return _sum_up(message, tools)
+                        return _sum_up(message)
         except ClaudeSDKError as error:
-            reason = log[-1] if log else str(error)
+            # The SDK also logs notes, like "[claude-code:unrecognized_model] ...".
+            said = [line for line in log if not line.startswith("[claude-code:")]
+            reason = said[-1] if said else str(error).partition("\n")[0]
             raise AgentError(f"The agent stopped: {reason}") from error
     raise AgentError("The agent stopped without an answer.")
 
 
-def _sum_up(result: ResultMessage, tools: Tools) -> Investigation:
+def _sum_up(result: ResultMessage) -> Investigation:
     stopped = {
         "error_max_budget_usd": "The budget ran out.",
         "error_max_turns": f"It took more than {MOST_STEPS} steps.",
     }.get(result.subtype, "")
     if result.is_error and not stopped:
-        stopped = result.result or " ".join(result.errors or ()) or result.subtype
-        if "/login" in stopped:
+        reason = result.result or " ".join(result.errors or ()) or result.subtype
+        if "/login" in reason:
             raise AgentError(
                 "Confute needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN to call"
                 " Claude. The file .env.example explains both."
             )
-        if not tools.verdicts:
-            raise AgentError(f"The agent stopped: {stopped}")
-    return Investigation(result.total_cost_usd or 0, result.num_turns, stopped)
+        raise AgentError(f"The agent stopped: {reason}")
+    # For a model that is newer than the SDK, the cost is a guess.
+    guessed = any(
+        dict(usage).get("costBasis") == "unknown"
+        for usage in (result.model_usage or {}).values()
+    )
+    cost = None if guessed else result.total_cost_usd
+    return Investigation(cost, result.num_turns, stopped)

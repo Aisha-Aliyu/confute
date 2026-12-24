@@ -17,7 +17,8 @@ from confute.pull_request import PullRequestRef
 from confute.sandbox import Run, Sandbox
 
 SHOWN_USES = 5
-MODEL = "claude-sonnet-5-6"
+# The newest Sonnet that our version of the SDK knows the price of.
+MODEL = "claude-sonnet-5-5"
 BUDGET = 1.0
 
 type Command = Callable[[GitHub, argparse.Namespace], Iterator[str]]
