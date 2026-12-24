@@ -1,4 +1,3 @@
-import re
 from collections.abc import Iterable, Iterator, Set
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,14 +6,13 @@ from typing import Literal
 
 from confute.checkout import Checkout
 from confute.python_file import (
+    LARGEST,
     Definition,
     NotPythonError,
     PythonFile,
     same_code,
+    words,
 )
-
-# In UTF-8 a letter outside ASCII is several bytes, all of them 0x80 or higher.
-_WORD = re.compile(rb"[\w\x80-\xff]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +56,7 @@ def read_change(checkout: Checkout) -> Change:
         except NotPythonError:
             skipped.append(new_path)
         else:
-            found = _compare(new_path, before, after)
+            found = _compare(old_path, new_path, before, after)
             touched += sorted(found, key=lambda item: item.line)
     return Change(touched, skipped)
 
@@ -89,12 +87,11 @@ def _files_with(names: Set[str], folder: Path) -> Iterator[tuple[str, PythonFile
     Splitting text into words is far cheaper than parsing it. It rules out most
     files, and takes as long for a thousand names as it does for one.
     """
-    words = {name.encode() for name in names}
     for file in folder.rglob("*.py"):
         source = _source(file)
-        if words.isdisjoint(_WORD.findall(source)):
-            continue
         try:
+            if names.isdisjoint(words(source)):
+                continue
             python = PythonFile(source)
         except NotPythonError:
             continue
@@ -130,25 +127,33 @@ def _changed_files(checkout: Checkout) -> Iterator[tuple[str, str]]:
 
 def _source(file: Path) -> bytes:
     """What is in a file. An added or removed one has nothing on the other side."""
-    return file.read_bytes() if file.is_file() else b""
+    if not file.is_file():
+        return b""
+    with file.open("rb") as opened:
+        return opened.read(LARGEST + 1)  # enough to see that it is too large
 
 
-def _compare(path: str, before: PythonFile, after: PythonFile) -> Iterator[Touched]:
+def _compare(
+    old_path: str, new_path: str, before: PythonFile, after: PythonFile
+) -> Iterator[Touched]:
     old, new = _by_name(before), _by_name(after)
     for name, found in (old | new).items():
         line = found[0].first
         around = name.rpartition(".")[0]
         if name in old and name in new:
             if not _same(old[name], new[name]):
-                yield Touched(path, line, name, "changed")
+                yield Touched(new_path, line, name, "changed")
         # A new class is listed once, and not once more for each of its methods.
         elif around in old and around in new:
-            yield Touched(path, line, name, "added" if name in new else "removed")
+            if name in new:
+                yield Touched(new_path, line, name, "added")
+            else:
+                yield Touched(old_path, line, name, "removed")
 
 
 def _same(old: list[Definition], new: list[Definition]) -> bool:
     return len(old) == len(new) and all(
-        same_code(one.code, other.code) for one, other in zip(old, new, strict=True)
+        same_code(one, other) for one, other in zip(old, new, strict=True)
     )
 
 

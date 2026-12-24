@@ -1,5 +1,4 @@
 import argparse
-import ast
 from pathlib import Path
 
 import pytest
@@ -125,5 +124,5 @@ def test_respects_the_encoding_a_file_declares() -> None:
 
 
 def test_code_too_deep_to_compare_counts_as_different() -> None:
-    deep = ast.parse("x = " + "1 + " * 900 + "1")
+    deep = PythonFile(b"x = " + b"1 + " * 900 + b"1").definitions[0]
     assert not same_code(deep, deep)

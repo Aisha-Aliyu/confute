@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from conftest import Origin
 from confute.change import Change, Touched, Use, find_uses, read_change
 from confute.checkout import check_out
 from confute.pull_request import PullRequestRef
+from confute.python_file import LARGEST
 
 REF = PullRequestRef("amina", "shop", 7)
 
@@ -66,7 +68,7 @@ def test_comments_documentation_and_formatting_do_not_count(compare: Compare) ->
         )
     )
 
-    assert compare({"shop.py": SHOP}, {"shop.py": new_shop}).touched == []
+    assert compare({"shop.py": SHOP}, {"shop.py": new_shop}) == Change([], [])
 
 
 def test_a_class_that_is_new_or_gone_is_listed_once(compare: Compare) -> None:
@@ -79,10 +81,14 @@ def test_a_class_that_is_new_or_gone_is_listed_once(compare: Compare) -> None:
 
 
 def test_a_renamed_file_lists_only_what_changed_inside(compare: Compare) -> None:
-    after = {"shop/cart.py": SHOP.replace("return 0", "return 1")}
+    pay = "\n\ndef pay(cart):\n    return cart.total()\n"
+    give = "\n\ndef give(cart):\n    return 0\n"
+    after = {"shop/cart.py": SHOP.replace("return 0", "return 1").replace(pay, give)}
 
     assert compare({"shop.py": SHOP}, after).touched == [
-        Touched("shop/cart.py", 12, "Cart.total", "changed")
+        Touched("shop/cart.py", 12, "Cart.total", "changed"),
+        Touched("shop.py", 16, "pay", "removed"),
+        Touched("shop/cart.py", 16, "give", "added"),
     ]
 
 
@@ -106,11 +112,40 @@ def test_reads_files_that_are_new_or_gone(compare: Compare) -> None:
 
 
 def test_a_function_changes_with_the_functions_inside_it(compare: Compare) -> None:
-    before = "def retry(call):\n    def again(): return call()\n    return again\n"
+    before = (
+        "def retry(call):\n"
+        "    if call:\n"
+        "        def again():\n"
+        "            'Call it.'\n"
+        "            return call()\n"
+        "    return again\n"
+    )
+    new_code = compare({"shop.py": before}, {"shop.py": before.replace("call()", "1")})
+    new_words = compare({"shop.py": before}, {"shop.py": before.replace("it.", "It.")})
 
-    change = compare({"shop.py": before}, {"shop.py": before.replace("call()", "1")})
+    assert new_code.touched == [Touched("shop.py", 1, "retry", "changed")]
+    assert new_words.touched == []
 
-    assert change.touched == [Touched("shop.py", 1, "retry", "changed")]
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "if RETRY:\n",
+        "if RETRY: ...\nelse:\n",
+        "try: ...\nexcept RETRY:\n",
+        "try: RETRY\nfinally:\n",
+        "match RETRY:\n  case 0:\n",
+    ],
+)
+def test_a_condition_and_the_function_under_it_change_apart(
+    start: str, compare: Compare
+) -> None:
+    before = f"{start}    def pay(): return 1\n"
+    new_code = compare({"shop.py": before}, {"shop.py": before.replace("1", "2")})
+    new_rule = compare({"shop.py": before}, {"shop.py": before.replace("RE", "")})
+
+    assert [item.name for item in new_code.touched] == ["pay"]
+    assert [item.name for item in new_rule.touched] == [""]
 
 
 def test_a_property_and_its_setter_share_one_entry(compare: Compare) -> None:
@@ -188,6 +223,22 @@ def test_knows_what_each_kind_goes_by(
     assert [use.line for use in uses] == lines
 
 
+@pytest.mark.parametrize(
+    ("name", "source"),
+    [
+        ("café", "# coding: latin-1\ncafé()\n".encode("latin-1")),
+        ("find", "\ufb01nd()\n".encode()),  # one letter that Python reads as f and i
+    ],
+)
+def test_finds_a_name_however_it_is_written(
+    name: str, source: bytes, tmp_path: Path
+) -> None:
+    (tmp_path / "web.py").write_bytes(source)
+    item = Touched("shop.py", 1, name, "changed")
+
+    assert [use.path for use in find_uses(tmp_path, [item])[item]] == ["web.py"]
+
+
 def test_an_import_counts_once_the_name_is_gone(tmp_path: Path) -> None:
     files = {"web.py": "from shop import pay\n"}
 
@@ -199,7 +250,13 @@ def test_an_import_counts_once_the_name_is_gone(tmp_path: Path) -> None:
 
 def test_steps_over_what_is_not_a_python_file(tmp_path: Path) -> None:
     (tmp_path / "folder.py").mkdir()
-    files = {"broken.py": "pay(\n", "web/page.py": "pay()\n"}
+    (tmp_path / "huge.py").touch()
+    os.truncate(tmp_path / "huge.py", 2**40)  # 1 TB on paper, nothing on disk
+    files = {
+        "broken.py": "pay(\n",
+        "large.py": "pay()\n" + "#" * LARGEST,
+        "web/page.py": "pay()\n",
+    }
 
     assert uses_of(Touched("shop.py", 1, "pay", "changed"), tmp_path, files) == [
         Use("web/page.py", 1, "")

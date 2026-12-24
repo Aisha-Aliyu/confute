@@ -1,15 +1,22 @@
 import ast
+import re
 import warnings
 from bisect import bisect_right
 from collections.abc import Iterator, Set
 from copy import copy
 from dataclasses import dataclass
+from importlib.util import decode_source
 from sys import maxsize
 from typing import Literal
+from unicodedata import normalize
 
 LARGEST = 1_000_000  # bytes. Parsing a hostile file this big can take 1 GB of memory.
 
-_Listed = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+_Function = ast.FunctionDef | ast.AsyncFunctionDef
+_Listed = _Function | ast.ClassDef
+_BLOCKS = {"body", "handlers", "cases", "orelse", "finalbody"}
+# Outside strings and comments, a letter beyond ASCII is always part of a name.
+_WORD = re.compile(r"[\w\x80-\U0010ffff]+", re.ASCII)
 
 
 class NotPythonError(Exception):
@@ -24,7 +31,7 @@ class Definition:
     first: int
     last: int
     parent: int  # position in the list of whatever is around it
-    code: ast.AST  # its own part, without documentation or anything listed separately
+    tree: ast.AST
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,17 +79,25 @@ class PythonFile:
                             yield Mention(alias.name, alias.lineno, "import")
 
 
-def same_code(one: ast.AST, other: ast.AST) -> bool:
+def words(source: bytes) -> list[str]:
+    """Every word in a file, spelled the way Python compares names."""
+    try:
+        return _WORD.findall(normalize("NFKC", decode_source(source)))
+    except (SyntaxError, ValueError) as error:
+        raise NotPythonError from error
+
+
+def same_code(one: Definition, other: Definition) -> bool:
     """Compare what the code does. Comments and formatting make no difference."""
     try:
-        return ast.compare(one, other)
+        return ast.compare(_own_code(one.tree), _own_code(other.tree))
     except RecursionError:
         return False  # nested too deeply to tell, so let someone look at it
 
 
 def _definitions(tree: ast.Module) -> list[Definition]:
     """Walk the tree depth first, which gives the definitions in file order."""
-    found = [Definition("", 1, maxsize, 0, _own_code(tree))]
+    found = [Definition("", 1, maxsize, 0, tree)]
     todo: list[tuple[ast.AST, int]] = [(child, 0) for child in reversed(tree.body)]
     while todo:
         node, parent = todo.pop()
@@ -95,7 +110,7 @@ def _definitions(tree: ast.Module) -> list[Definition]:
                     first=min([node.lineno, *decorators]),
                     last=node.end_lineno or node.lineno,
                     parent=parent,
-                    code=_own_code(node),
+                    tree=node,
                 )
             )
             if not isinstance(node, ast.ClassDef):
@@ -106,12 +121,21 @@ def _definitions(tree: ast.Module) -> list[Definition]:
     return found
 
 
-def _own_code(node: _Listed | ast.Module) -> ast.AST:
-    body = node.body
-    if ast.get_docstring(node, clean=False) is not None:
-        body = body[1:]
-    if isinstance(node, ast.Module | ast.ClassDef):
-        body = [child for child in body if not isinstance(child, _Listed)]
+def _own_code(node: ast.AST, in_function: bool = False) -> ast.AST:
+    """Copy a definition without its documentation or anything listed separately."""
+    in_function = in_function or isinstance(node, _Function)
     own = copy(node)
-    own.body = body
+    for block in _BLOCKS.intersection(node._fields):
+        parts = getattr(node, block)
+        if block == "body" and _starts_with_documentation(node):
+            parts = parts[1:]
+        kept = [part for part in parts if in_function or not isinstance(part, _Listed)]
+        setattr(own, block, [_own_code(part, in_function) for part in kept])
     return own
+
+
+def _starts_with_documentation(node: ast.AST) -> bool:
+    return (
+        isinstance(node, _Listed | ast.Module)
+        and ast.get_docstring(node, clean=False) is not None
+    )
