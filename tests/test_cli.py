@@ -33,7 +33,9 @@ def test_show_keeps_control_characters_out_of_the_terminal(
 
     main(["show", "amina/shop#7"], FakeGitHub({PULL_PATH: crafted}))
 
-    assert "amina/shop#7: Fix[2Jtypomerged\n" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert printed.startswith("amina/shop#7: Fix[2Jtypomerged\n")
+    assert printed.replace("\n", "").isprintable()
 
 
 def test_show_ignores_a_newline_pasted_after_the_token(

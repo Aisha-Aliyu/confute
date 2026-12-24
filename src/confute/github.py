@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Self
 
 import httpx
-from pydantic import AliasPath, BaseModel, Field
+from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 
 from confute.pull_request import PullRequestRef
 
@@ -62,24 +62,24 @@ class GitHub:
         self._http.close()
 
     def pull_request(self, ref: PullRequestRef) -> PullRequest:
-        return PullRequest.model_validate_json(self._get(_path(ref)).content)
+        return _parse(PullRequest, self._get(_path(ref)))
 
     def changed_files(self, ref: PullRequestRef) -> Iterator[ChangedFile]:
         url: str | None = f"{_path(ref)}/files?per_page=100"
         while url:
             page = self._get(url)
-            for item in page.json():
-                yield ChangedFile.model_validate(item)
+            yield from _parse(list[ChangedFile], page)
             url = page.links.get("next", {}).get("url")
 
     def _get(self, url: str) -> httpx.Response:
         try:
             response = self._http.get(url)
         except httpx.RequestError as error:
-            # The error's own text can quote the headers, and one of them is the token.
+            # The error can quote the headers, and one of them is the token. So keep it
+            # out of the message, and out of any traceback too.
             raise GitHubError(
                 f"Could not reach GitHub ({type(error).__name__})."
-            ) from error
+            ) from None
         if response.is_error:
             raise GitHubError(_explain(response))
         return response
@@ -89,12 +89,23 @@ def _path(ref: PullRequestRef) -> str:
     return f"/repos/{ref.owner}/{ref.repo}/pulls/{ref.number}"
 
 
+def _parse[Shape](shape: type[Shape], page: httpx.Response) -> Shape:
+    try:
+        return TypeAdapter(shape).validate_json(page.content)
+    except ValidationError as error:
+        raise GitHubError(
+            "GitHub sent an answer Confute does not understand."
+        ) from error
+
+
 def _explain(response: httpx.Response) -> str:
-    status = response.status_code
-    if status in {403, 429} and response.headers.get("x-ratelimit-remaining") == "0":
-        reset = datetime.fromtimestamp(int(response.headers["x-ratelimit-reset"]), UTC)
+    status, headers = response.status_code, response.headers
+    reset = headers.get("x-ratelimit-reset", "")
+    used_up = status in {403, 429} and headers.get("x-ratelimit-remaining") == "0"
+    if used_up and reset.isdecimal():
         return (
-            f"GitHub's rate limit is used up until {reset:%H:%M} UTC."
+            f"GitHub's rate limit is used up until"
+            f" {datetime.fromtimestamp(int(reset), UTC):%H:%M} UTC."
             " Setting GITHUB_TOKEN raises it."
         )
     return _ERRORS.get(status, f"GitHub answered with HTTP {status}.")

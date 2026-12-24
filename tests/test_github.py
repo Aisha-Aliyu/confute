@@ -1,3 +1,4 @@
+import traceback
 from datetime import UTC, datetime
 
 import httpx
@@ -76,6 +77,7 @@ def test_sends_the_token_only_when_there_is_one() -> None:
         (httpx.Response(502), "HTTP 502"),
         (httpx.Response(403), "HTTP 403"),
         (httpx.Response(403, headers=NO_REQUESTS_LEFT), "used up until 13:05 UTC"),
+        (httpx.Response(403, headers={"X-RateLimit-Remaining": "0"}), "HTTP 403"),
         (httpx.Response(404, headers=NO_REQUESTS_LEFT), "no such pull request"),
     ],
 )
@@ -85,6 +87,19 @@ def test_explains_what_went_wrong(answer: httpx.Response, message: str) -> None:
         pytest.raises(GitHubError, match=message),
     ):
         github.pull_request(REF)
+
+
+def test_refuses_an_answer_in_another_shape() -> None:
+    # A login page on public Wi-Fi answers with HTTP 200 as well.
+    login_page = httpx.Response(200, html="<h1>Welcome to the airport</h1>")
+    no_list = httpx.Response(200, json={})
+    fake = FakeGitHub({PULL_PATH: login_page, FILES_PATH: no_list})
+
+    with GitHub(transport=fake) as github:
+        with pytest.raises(GitHubError, match="does not understand"):
+            github.pull_request(REF)
+        with pytest.raises(GitHubError, match="does not understand"):
+            list(github.changed_files(REF))
 
 
 def test_connection_errors_never_repeat_the_token() -> None:
@@ -97,4 +112,4 @@ def test_connection_errors_never_repeat_the_token() -> None:
     ):
         github.pull_request(REF)
 
-    assert "secret" not in str(error.value)
+    assert "secret" not in "".join(traceback.format_exception(error.value))
