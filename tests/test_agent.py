@@ -269,6 +269,16 @@ def test_another_provider_needs_a_key_of_its_own(
         run([say("Done.")], tools(code), monkeypatch)
 
 
+@pytest.mark.parametrize("address", ["http://example.com/api", "example.com/api"])
+def test_a_key_only_travels_encrypted(
+    address: str, code: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", address)
+
+    with pytest.raises(AgentError, match="https://"):
+        asyncio.run(investigate("Look at this.", tools(code), MODEL, 1.0))
+
+
 def test_stops_when_the_budget_is_used_up(
     code: Checkout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -290,9 +300,8 @@ def test_does_not_work_forever(code: Checkout, monkeypatch: pytest.MonkeyPatch) 
 
     desk = Tools(code, prove, lambda text: None)
 
-    result, _ = run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
-
-    assert result.stopped.startswith("It took longer than")
+    with pytest.raises(AgentError, match="It took longer than"):
+        run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
 
 
 def test_only_gives_a_cost_that_it_knows(

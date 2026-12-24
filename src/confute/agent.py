@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from urllib.parse import urlsplit
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -92,7 +93,7 @@ async def investigate(
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",  # no telemetry
                 "CLAUDE_CODE_MAX_RETRIES": str(RETRIES),
             }
-            | _keys_to_hide(),
+            | _other_company(),
             extra_args={"no-session-persistence": None},
             stderr=log.append,
         )
@@ -106,9 +107,9 @@ async def investigate(
                         _explain_wait(message, tools.tell)
                     if isinstance(message, ResultMessage):
                         return _sum_up(message)
-        except TimeoutError:
+        except TimeoutError as error:
             minutes = LONGEST // 60
-            return Investigation(stopped=f"It took longer than {minutes} minutes.")
+            raise AgentError(f"It took longer than {minutes} minutes.") from error
         except ClaudeSDKError as error:
             # The SDK also logs notes, like "[claude-code:unrecognized_model] ...".
             said = [line for line in log if not line.startswith("[claude-code:")]
@@ -117,16 +118,25 @@ async def investigate(
     raise AgentError("The agent stopped without an answer.")
 
 
-def _keys_to_hide() -> dict[str, str]:
-    """A key for Claude must not end up at another company."""
-    address = os.environ.get("ANTHROPIC_BASE_URL")
-    key = os.environ.get("ANTHROPIC_AUTH_TOKEN")
+def _other_company() -> dict[str, str]:
+    """Settings for a model that is not from Anthropic, if there is one."""
+    address = os.environ.get("ANTHROPIC_BASE_URL", "")
+    key = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
     if bool(address) != bool(key):
         raise AgentError(
             "ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN belong together: the address"
             " of another provider and the key for it."
         )
-    return {"ANTHROPIC_API_KEY": "", "CLAUDE_CODE_OAUTH_TOKEN": ""} if address else {}
+    if not address:
+        return {}
+    url = urlsplit(address)
+    if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise AgentError(
+            "ANTHROPIC_BASE_URL has to start with https://, or others could read the"
+            " key on its way."
+        )
+    # A key for Claude must not end up at that company.
+    return {"ANTHROPIC_API_KEY": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
 
 
 def _explain_wait(message: SystemMessage, tell: Callable[[str], None]) -> None:
