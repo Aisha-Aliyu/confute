@@ -52,6 +52,7 @@ class FakeGitHub(httpx.MockTransport):
     def __init__(self, answers: dict[str, httpx.Response] | None = None) -> None:
         super().__init__(self._answer)
         self.requests: list[httpx.Request] = []
+        self.printed: list[str] = []
         self.answers = {
             PULL_PATH: httpx.Response(200, json=PULL),
             FILES_PATH: httpx.Response(200, json=FILES),

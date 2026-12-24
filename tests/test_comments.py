@@ -6,6 +6,8 @@ import pytest
 from fake_github import (
     COMMENT_PATH,
     COMMENTS_PATH,
+    FILES,
+    FILES_PATH,
     PULL,
     REVIEWS_PATH,
     FakeGitHub,
@@ -47,13 +49,22 @@ def finding(**changes: object) -> Finding:
     )
 
 
-def post(review: Review, before: list[dict[str, object]] | None = None) -> FakeGitHub:
+def post(
+    review: Review,
+    before: list[dict[str, object]] | None = None,
+    files: list[dict[str, object]] = FILES,
+    reviewed: str = "b" * 40,
+) -> FakeGitHub:
     """Publish a review on a pull request that may have comments already."""
-    fake = FakeGitHub({COMMENTS_PATH: httpx.Response(200, json=before or [])})
+    answers = {COMMENTS_PATH: before or [], FILES_PATH: files}
+    fake = FakeGitHub(
+        {path: httpx.Response(200, json=answer) for path, answer in answers.items()}
+    )
     with GitHub("secret", transport=fake) as github:
         earlier = earlier_claims(github, REF)
         pull = PullRequest.model_validate(PULL)
-        list(publish(github, REF, pull, review, earlier))
+        pull = pull.model_copy(update={"head_commit": reviewed})
+        fake.printed = list(publish(github, REF, pull, review, earlier))
     return fake
 
 
@@ -115,26 +126,56 @@ def test_posts_on_the_line_of_the_bug() -> None:
 
 
 def test_uses_the_nearest_line_that_github_shows() -> None:
-    fake = post(Review([finding(line=30)], [], Investigation()))
+    other = FILES[0] | {"filename": "a.py", "patch": "@@ -1,90 +1,90 @@"}
+
+    fake = post(Review([finding(line=30)], [], Investigation()), files=[other, *FILES])
 
     ((only,),) = (sent["comments"] for sent in fake.sent("POST", REVIEWS_PATH))
-    assert only["line"] == 41
+    assert (only["path"], only["line"]) == ("shop/totals.py", 41)
     assert only["body"].startswith("In shop\\/totals\\.py\\, line 30\\:")
 
 
-def test_a_bug_in_a_file_that_did_not_change_goes_on_top() -> None:
-    fake = post(Review([finding(path="web.py", line=8)], [], Investigation()))
+def test_a_bug_in_a_file_that_did_not_change_goes_on_other_code() -> None:
+    notes = {"filename": "docs/notes.md", "patch": "@@ -1,9 +1,9 @@"}
+    elsewhere = finding(path="web.py", line=8)
 
-    (sent,) = fake.sent("POST", REVIEWS_PATH)
-    assert sent["comments"] == []
-    assert "In web\\.py\\, line 8" in sent["body"]
+    fake = post(
+        Review([elsewhere], [], Investigation()), files=[FILES[0] | notes, *FILES]
+    )
+
+    ((only,),) = (sent["comments"] for sent in fake.sent("POST", REVIEWS_PATH))
+    assert (only["path"], only["line"]) == ("shop/totals.py", 8)
+    assert only["body"].startswith("In web\\.py\\, line 8\\:")
+    assert remembered(BOT, only["body"]) == [elsewhere.claim]
+
+
+def test_says_so_when_there_is_no_line_to_comment_on() -> None:
+    fake = post(Review([finding()], [], Investigation()), files=FILES[1:])
+
+    assert fake.sent("POST", REVIEWS_PATH) == []
+    assert fake.printed == [
+        "Not on the pull request: 1, because GitHub shows no line of this change."
+    ]
 
 
 def test_stays_silent_without_a_proof() -> None:
     fake = post(Review([], [Verdict.REFUTED], Investigation(), known=[CLAIM]))
 
-    assert {request.method for request in fake.requests} == {"GET", "POST"}
-    assert fake.sent("POST", REVIEWS_PATH) == []
+    assert fake.printed == []
+    assert [request.url.path for request in fake.requests] == [
+        "/graphql",
+        "/repos/amina/shop/pulls/7/comments",
+    ]
+
+
+def test_posts_nothing_about_code_that_has_changed_since() -> None:
+    before = comment(BOT, posted(finding()))
+    review = Review([finding()], [], Investigation(), fixed=[CLAIM])
+
+    fake = post(review, [before], reviewed="d" * 40)
+
+    assert fake.sent("POST", REVIEWS_PATH) == fake.sent("PATCH", COMMENT_PATH) == []
+    assert "new commits" in fake.printed[0]
 
 
 def test_text_from_a_stranger_stays_text() -> None:
@@ -167,7 +208,11 @@ def test_remembers_what_it_reported() -> None:
 
 
 def test_the_longest_finding_fits_into_a_comment() -> None:
-    longest = CLAIM.model_dump() | {"claim": "@" * 600, "test": ">" * 8_000}
+    longest = CLAIM.model_dump() | {
+        "claim": "@" * 600,
+        "test": ">" * 6_000,
+        "prediction": ">" * 500,
+    }
     proof = finding().proof
     failed = Run(outcome="failed", error="<" * 100_000)
     claim = Claim.model_validate(longest)
@@ -175,8 +220,9 @@ def test_the_longest_finding_fits_into_a_comment() -> None:
     text = posted(Finding(claim, "`" * 300, replace(proof, after=failed)))
 
     assert len(text) < 65_536  # the most that GitHub takes
-    with pytest.raises(ValidationError):
-        Claim.model_validate(longest | {"test": ">" * 8_001})
+    for field in "claim", "test", "prediction":
+        with pytest.raises(ValidationError, match="too_long"):
+            Claim.model_validate(longest | {field: f">{longest[field]}"})
 
 
 def test_does_not_believe_what_others_write() -> None:
