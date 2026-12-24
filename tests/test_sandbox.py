@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 from secrets import token_hex
+from time import monotonic
 
 import pytest
 from conftest import needs_docker
@@ -129,15 +130,18 @@ def test_is_locked_down(
     "line",
     [
         "open(os.path.expanduser('~/notes'), 'w').close()",
-        "subprocess.run([sys.executable, '-c', 'import shop'], check=True)",
+        "subprocess.run([sys.executable, '-c', 'import shop'], cwd='/', check=True)",
         "os.fork() or time.sleep(60)",
         "threading.Thread(target=time.sleep, args=[60]).start()",
     ],
 )
 def test_ordinary_code_can_do_ordinary_things(sandbox: Sandbox, line: str) -> None:
+    started = monotonic()
+
     run = sandbox.run(f"{IMPORTS}\n\ndef test_it():\n    {line}\n")
 
     assert (run.outcome, run.error) == ("passed", "")
+    assert monotonic() - started < 30  # whatever is still running is cut short
 
 
 @needs_docker

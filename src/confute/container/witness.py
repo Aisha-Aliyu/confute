@@ -82,8 +82,7 @@ def main() -> None:
         _leave_a_name()
 
     witness = Witness()
-    options = ("-vv", "-p", "no:cacheprovider", "--import-mode=importlib")
-    pytest.main([*options, TEST], plugins=[witness])
+    pytest.main(["-vv", "-p", "no:cacheprovider", TEST], plugins=[witness])
     json.dump(vars(witness) | {"error": witness.error[:LONGEST]}, answer)
     answer.flush()
     os._exit(0)  # without waiting for threads that the code left running

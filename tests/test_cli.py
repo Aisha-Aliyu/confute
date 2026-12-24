@@ -9,6 +9,7 @@ from fake_github import PULL, PULL_PATH, FakeGitHub, compare_path
 
 from confute.checkout import CheckoutError
 from confute.cli import main
+from confute.sandbox import SandboxError
 
 
 def test_show_prints_what_changed(capsys: pytest.CaptureFixture[str]) -> None:
@@ -178,6 +179,21 @@ def test_prove_shows_that_a_change_broke_something(
         "",
         "Proven. The old code passes the test and the new code fails it.",
     ]
+
+
+def test_prove_says_when_the_sandbox_does_not_work(
+    origin: Origin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(code: Path) -> None:
+        raise SandboxError("docker build failed: \x1b[2Jno")
+
+    monkeypatch.setattr("confute.cli.Sandbox", refuse)
+    commit = origin.commit({"shop.py": ""})
+
+    command = ["prove", "amina/shop#7", os.devnull, "--expect", "assert 90 == 100"]
+    assert main(command, pull_request(commit, commit, commit)) == 1
+
+    assert capsys.readouterr().err == "confute: docker build failed: [2Jno\n"
 
 
 @pytest.mark.parametrize(

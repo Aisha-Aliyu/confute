@@ -69,10 +69,12 @@ def test_a_test_that_changes_its_mind_proves_nothing(
     assert "changes its mind" in proof.reason
 
 
-def test_a_refuted_claim_costs_one_run() -> None:
-    proof = prove("", PREDICTION, results(), results(PASSES))
+@pytest.mark.parametrize("run", [PASSES, OTHERWISE, CRASHES])
+def test_a_claim_that_falls_at_once_costs_one_run(run: Run) -> None:
+    proof = prove("", PREDICTION, results(), results(run))
 
-    assert proof.verdict is Verdict.REFUTED
+    assert proof.verdict is not Verdict.PROVEN
+    assert proof.before is None
 
 
 @pytest.mark.parametrize("tests", [0, 2])
@@ -97,6 +99,8 @@ def test_a_prediction_can_be_that_an_import_breaks() -> None:
 def test_refuses_a_prediction_that_fits_any_failure(text: str) -> None:
     with pytest.raises(ValueError, match="Predict the wrong result"):
         check_prediction(text)
+    with pytest.raises(ValueError, match="Predict the wrong result"):
+        prove("", text, results(), results())
 
 
 @pytest.mark.parametrize("text", ["assert 90 == 100", "KeyError", "DID NOT RAISE"])
