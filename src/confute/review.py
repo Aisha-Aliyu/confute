@@ -9,7 +9,7 @@ from confute.change import Change, Touched, Use, find_uses, read_change
 from confute.checkout import Checkout
 from confute.errors import ReadableError
 from confute.github import PullRequest
-from confute.proof import Proof, Verdict, prove
+from confute.proof import Proof, Verdict, prove, still_fails
 from confute.sandbox import Sandbox
 from confute.tools import Claim, Finding, Tools
 
@@ -46,11 +46,9 @@ def review(
     fixed: list[Claim] = []
     for claim in earlier:
         tell(f"testing again: {claim.claim}")
-        proof = run(claim.test, claim.prediction)
-        if proof.verdict is Verdict.PROVEN:
-            known.append(claim)
-        elif proof.verdict is Verdict.REFUTED:
-            fixed.append(claim)
+        fails = still_fails(claim.test, claim.prediction, after.run)
+        if fails is not None:
+            (known if fails else fixed).append(claim)
 
     tools = Tools(code, run, tell)
     uses = find_uses(code.after, change.touched)
@@ -58,9 +56,9 @@ def review(
     try:
         investigation = asyncio.run(investigate(text, tools, model, budget))
     except ReadableError as error:
-        if not tools.verdicts:
+        if not (tools.verdicts or known or fixed):
             raise
-        # What was proven before the failure is still true.
+        # What the tests said before the failure is still true.
         investigation = Investigation(stopped=str(error))
     return Review(tools.findings, tools.verdicts, investigation, known, fixed)
 

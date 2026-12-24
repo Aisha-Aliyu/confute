@@ -122,11 +122,23 @@ class QuickSandbox:
         self.is_new = code.name == "after"
 
     def run(self, test: str) -> Run:
-        if not self.is_new or test == "fixed":
-            return Run(outcome="passed")
         if test == "unclear":
             return Run(outcome="skipped")
+        if test == "fixed" or (test == "known" and not self.is_new):
+            return Run(outcome="passed")
         return Run(outcome="failed", error="assert 90 == 100")
+
+
+def claim(test: str) -> Claim:
+    return Claim(
+        claim=f"This one is {test}.",
+        path="shop.py",
+        line=3,
+        rule_path="shop.py",
+        rule_line=2,
+        test=test,
+        prediction="assert 90 == 100",
+    )
 
 
 def test_starts_with_the_bugs_from_before(
@@ -134,32 +146,26 @@ def test_starts_with_the_bugs_from_before(
 ) -> None:
     told: list[str] = []
 
-    async def listen(
+    async def give_up(
         brief: str, tools: Tools, model: str, budget: float
     ) -> Investigation:
         told.append(brief)
-        return Investigation()
+        raise AgentError("It died.")
 
-    monkeypatch.setattr("confute.review.investigate", listen)
+    monkeypatch.setattr("confute.review.investigate", give_up)
     monkeypatch.setattr("confute.review.Sandbox", QuickSandbox)
-    known, fixed, unclear = (
-        Claim(
-            claim=f"This one is {state}.",
-            path="shop.py",
-            line=3,
-            rule_path="shop.py",
-            rule_line=2,
-            test=state,
-            prediction="assert 90 == 100",
-        )
-        for state in ("known", "fixed", "unclear")
+    known, everywhere, fixed, unclear = map(
+        claim, ("known", "everywhere", "fixed", "unclear")
     )
     commit = origin.commit({"shop.py": ""})
 
     with check_out(PullRequestRef("amina", "shop", 7), commit, commit) as code:
-        result = review(
-            PULL, code, "m", 1.0, lambda text: None, [known, fixed, unclear]
-        )
+        earlier = [known, everywhere, fixed, unclear]
+        result = review(PULL, code, "m", 1.0, lambda text: None, earlier)
 
-    assert (result.known, result.fixed) == ([known], [fixed])
-    assert parts(told[0])["known"] == "shop.py:3 This one is known."
+    assert (result.known, result.fixed) == ([known, everywhere], [fixed])
+    assert parts(told[0])["known"].splitlines() == [
+        "shop.py:3 This one is known.",
+        "shop.py:3 This one is everywhere.",
+    ]
+    assert result.investigation.stopped == "It died."
