@@ -65,7 +65,7 @@ Findings reach the report through the sandbox and no other way. The agent has no
 
 "As predicted" matters. A test can fail because of a typo in the test. The claim names the wrong result it expects, like `assert 90 == 100`, and a failure for any other reason doesn't count.
 
-"Can't run" means that the test file itself hit the error, for example because it imports a function that didn't exist yet. When the error comes from inside the old code, the old code did run, and it was broken in its own way.
+"Can't run" means that the test asks for something the old code doesn't have yet: a name to import, a method, an argument. If the old code runs and gives back something that doesn't fit, it was broken in its own way, and that proves nothing about the change.
 
 Before a finding counts as proven, both versions have to give the same result three times. A test that changes its mind is inconclusive.
 

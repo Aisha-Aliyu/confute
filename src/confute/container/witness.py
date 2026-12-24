@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import sys
 import tomllib
 import traceback
 from contextlib import suppress
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -14,6 +16,7 @@ SCRATCH = "/tmp"  # noqa: S108  (nobody else is in the container)
 TEST = f"{SCRATCH}/test_proof.py"
 PATHS = ["/code/src", "/code", SCRATCH]
 LONGEST = 2_000
+WRONG_CALL = re.compile(r"\(\) (takes|missing|got an unexpected|got multiple|got some)")
 
 
 class Witness:
@@ -39,18 +42,32 @@ class Witness:
         error = call.excinfo.value
         if isinstance(error, pytest.Collector.CollectError):
             error = error.__cause__ or error
-        self.outcome = "unable" if _is_from_the_test(error) else "failed"
+        self.outcome = "missing" if _is_missing(error) else "failed"
         self.error = "".join(traceback.format_exception_only(error)).strip()
 
 
-def _is_from_the_test(error: BaseException) -> bool:
-    """Tell a test that can't use the code from one that got a wrong answer."""
-    if isinstance(error, AssertionError):
-        return False
+def _is_missing(error: BaseException) -> bool:
+    """Whether the test asked for something that this version does not have."""
     step = error.__traceback__
     while step and step.tb_next:
         step = step.tb_next
-    return step is not None and step.tb_frame.f_code.co_filename == TEST
+    if not step or step.tb_frame.f_code.co_filename != TEST:
+        return False  # it happened inside the code, so the code was there
+    match error:
+        case ImportError():
+            return True
+        case AttributeError():
+            return _is_from_the_project(error.obj)
+        case TypeError():
+            return bool(WRONG_CALL.search(str(error)))
+    return False
+
+
+def _is_from_the_project(thing: object) -> bool:
+    if not isinstance(thing, ModuleType):
+        kind = thing if isinstance(thing, type) else type(thing)
+        thing = sys.modules.get(kind.__module__)
+    return str(getattr(thing, "__file__", None)).startswith("/code/")
 
 
 def _leave_a_name() -> None:
@@ -61,7 +78,7 @@ def _leave_a_name() -> None:
     with open("/code/pyproject.toml", "rb") as file:
         project = tomllib.load(file)["project"]
     name, version = project["name"], project.get("version", "0")
-    folder = f"{SCRATCH}/{name.replace('-', '_')}-{version}.dist-info"
+    folder = f"{SCRATCH}/{re.sub(r'[^\w.]', '_', name)}-0.dist-info"
     os.mkdir(folder)
     with open(f"{folder}/METADATA", "w", encoding="utf-8") as file:
         file.write(f"Name: {name}\nVersion: {version}\n")

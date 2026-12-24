@@ -10,7 +10,7 @@ PREDICTION = "assert 90 == 100"
 PASSES = Run(outcome="passed")
 AS_PREDICTED = Run(outcome="failed", error="AssertionError: assert 90 == 100")
 OTHERWISE = Run(outcome="failed", error="AssertionError: assert 80 == 100")
-CANT_RUN = Run(outcome="unable", error="ImportError: cannot import name 'total'")
+MISSING = Run(outcome="missing", error="ImportError: cannot import name 'total'")
 CRASHES = Run(outcome="crashed")
 TOO_SLOW = Run(outcome="timed out")
 SKIPS = Run(outcome="skipped")
@@ -26,13 +26,13 @@ def results(*runs: Run) -> Callable[[str], Run]:
     ("before", "after", "verdict"),
     [
         (PASSES, AS_PREDICTED, Verdict.PROVEN),
-        (CANT_RUN, AS_PREDICTED, Verdict.PROVEN),
+        (MISSING, AS_PREDICTED, Verdict.PROVEN),
         (AS_PREDICTED, AS_PREDICTED, Verdict.ALREADY_BROKEN),
         (OTHERWISE, AS_PREDICTED, Verdict.INCONCLUSIVE),
         (CRASHES, AS_PREDICTED, Verdict.INCONCLUSIVE),
         (PASSES, PASSES, Verdict.REFUTED),
         (PASSES, OTHERWISE, Verdict.INCONCLUSIVE),
-        (PASSES, CANT_RUN, Verdict.INCONCLUSIVE),
+        (PASSES, MISSING, Verdict.INCONCLUSIVE),
         (PASSES, CRASHES, Verdict.INCONCLUSIVE),
         (PASSES, TOO_SLOW, Verdict.INCONCLUSIVE),
         (PASSES, SKIPS, Verdict.INCONCLUSIVE),
@@ -46,10 +46,10 @@ def test_weighs_both_versions(before: Run, after: Run, verdict: Verdict) -> None
 
 def test_says_whether_the_bug_is_in_new_code() -> None:
     regression = prove("", PREDICTION, lambda _: PASSES, lambda _: AS_PREDICTED)
-    new_code = prove("", PREDICTION, lambda _: CANT_RUN, lambda _: AS_PREDICTED)
+    new_code = prove("", PREDICTION, lambda _: MISSING, lambda _: AS_PREDICTED)
 
     assert "old code passes" in regression.reason
-    assert "in new code" in new_code.reason
+    assert "no such thing yet" in new_code.reason
 
 
 @pytest.mark.parametrize(
@@ -57,7 +57,9 @@ def test_says_whether_the_bug_is_in_new_code() -> None:
     [
         ([PASSES, PASSES, PASSES], [AS_PREDICTED, AS_PREDICTED, PASSES]),
         ([PASSES, PASSES, AS_PREDICTED], [AS_PREDICTED, AS_PREDICTED, AS_PREDICTED]),
-        ([CANT_RUN, PASSES], [AS_PREDICTED, AS_PREDICTED]),
+        ([MISSING, PASSES], [AS_PREDICTED, AS_PREDICTED]),
+        ([MISSING, OTHERWISE], [AS_PREDICTED, AS_PREDICTED]),
+        ([PASSES, PASSES], [AS_PREDICTED, OTHERWISE]),
     ],
 )
 def test_a_test_that_changes_its_mind_proves_nothing(
@@ -84,11 +86,28 @@ def test_a_proof_is_one_test(tests: int) -> None:
     proof = prove("", PREDICTION, results(), results(run))
 
     assert proof.verdict is Verdict.INCONCLUSIVE
-    assert "The file has" in proof.reason
+    assert "exactly one test" in proof.reason
+
+
+def test_the_old_code_gets_one_test_as_well() -> None:
+    twice = Run(outcome="passed", tests=2)
+
+    proof = prove("", PREDICTION, results(twice), results(AS_PREDICTED))
+
+    assert proof.verdict is Verdict.INCONCLUSIVE
+
+
+def test_looks_at_the_old_error_every_time() -> None:
+    other = Run(outcome="missing", error="ImportError: No module named 'shop'")
+    new = [MISSING, MISSING, MISSING]
+
+    proof = prove("", "name 'total'", results(other, other, MISSING), results(*new))
+
+    assert proof.verdict is Verdict.INCONCLUSIVE
 
 
 def test_a_prediction_can_be_that_an_import_breaks() -> None:
-    gone = CANT_RUN.model_copy(update={"tests": 0})
+    gone = MISSING.model_copy(update={"tests": 0})
 
     proof = prove("", "cannot import name", lambda _: PASSES, lambda _: gone)
 
