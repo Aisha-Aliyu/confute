@@ -101,6 +101,7 @@ A few attacks this has to stop:
 - A Python file is written to choke the parser. Files over 1 MB are skipped, and so is anything the parser gives up on. The map says which.
 - A pull request adds a dependency that runs a script while it is being installed. Only wheels are accepted, and unpacking a wheel runs nothing.
 - The code prints without end, eats memory or keeps starting processes. What it prints goes nowhere, at most 100 KB of the answer is read, and it is stopped at 1 GB, 256 processes or 60 seconds.
+- A pull request changes Confute's own code, in this repository. The review there uses the version from `main`, so new code doesn't get the key before it is merged. Whoever may push branches here could still change the workflow itself, as with any secret in GitHub Actions.
 - A pull request from a fork changes the workflow to print the secrets. Confute uses GitHub's `pull_request` event, which gives forks no secrets. It must never be switched to `pull_request_target` with the fork's code checked out.
 
 ## When something fails
@@ -116,6 +117,7 @@ A few attacks this has to stop:
 | The SDK is older than the model and doesn't know its price | The report says that the cost is unknown. The budget is kept with a guess |
 | Docker is missing, or the container can't start | The review ends with Docker's own explanation. It never falls back to running tests outside the container |
 | A dependency can't be installed | The review stops with uv's explanation |
+| The branch gets new commits during a review | Nothing is posted, since it would be about old code. The next review looks at the new commits |
 | The same commit is reviewed twice, or posting stops halfway | Each comment carries its test. The next review runs it first and doesn't report the same bug again |
 | The workflow has no key, as for a pull request from a fork | Nothing is reviewed, and the run says so |
 
