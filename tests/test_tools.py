@@ -2,6 +2,7 @@ import tracemalloc
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from confute.checkout import Checkout
 from confute.proof import Proof, Verdict
@@ -126,6 +127,12 @@ def test_a_proven_claim_is_kept_with_the_words_of_the_rule(code: Checkout) -> No
     ]
     assert [finding.rule for finding in desk.findings] == ['"""Add up all prices."""']
     assert desk.verdicts == [Verdict.PROVEN]
+
+
+@pytest.mark.parametrize("change", [{"claim": " \n"}, {"test": "assert '\0'"}])
+def test_refuses_a_claim_that_nobody_could_read_or_run(change: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="string_pattern_mismatch"):
+        claim(**change)
 
 
 def test_a_finding_is_ready_to_be_shown(code: Checkout) -> None:

@@ -39,6 +39,7 @@ class Search(BaseModel, frozen=True):
     version: Literal["new", "old"] = "new"
 
 
+# The limits keep a finding small enough for one comment on GitHub.
 class Claim(BaseModel, frozen=True):
     """Prove a bug. Runs your test on the code before and after the change.
 
@@ -48,7 +49,7 @@ class Claim(BaseModel, frozen=True):
 
     claim: Annotated[str, AfterValidator(lambda text: " ".join(text.split()))] = Field(
         description="What goes wrong and when, in one or two plain sentences.",
-        min_length=1,
+        pattern=r"\S",
         max_length=600,
     )
     path: str = Field(description="The file in the new code that has the bug")
@@ -58,13 +59,15 @@ class Claim(BaseModel, frozen=True):
         " A docstring, a comment, documentation, a type or an existing test"
     )
     rule_line: int = Field(description="The line in that file that says it", ge=1)
-    # The limit keeps a finding small enough for one comment on GitHub.
     test: str = Field(
-        description="A Python file with one pytest function", max_length=8_000
+        description="A Python file with one pytest function",
+        pattern=r"^[^\x00]+$",  # the null character can't be handed to a program
+        max_length=6_000,
     )
     prediction: str = Field(
         description="Part of the error that the test shows on the new code,"
-        ' like "assert 90 == 100" or "KeyError: \'price\'"'
+        ' like "assert 90 == 100" or "KeyError: \'price\'"',
+        max_length=500,
     )
 
 
