@@ -26,6 +26,22 @@ def test_reads_a_pull_request() -> None:
     assert (pull.additions, pull.deletions, pull.changed_files) == (14, 3, 2)
 
 
+def test_finds_the_commit_the_branch_grew_out_of() -> None:
+    with GitHub(transport=FakeGitHub()) as github:
+        assert github.merge_base(REF, github.pull_request(REF)) == "c" * 40
+
+
+def test_refuses_a_commit_id_that_git_could_take_for_an_option() -> None:
+    head = PULL["head"] | {"sha": "--upload-pack=touch /tmp/owned"}
+    crafted = httpx.Response(200, json=PULL | {"head": head})
+
+    with (
+        GitHub(transport=FakeGitHub({PULL_PATH: crafted})) as github,
+        pytest.raises(GitHubError, match="does not understand"),
+    ):
+        github.pull_request(REF)
+
+
 def test_reads_every_page_of_files() -> None:
     second_page = f"{FILES_PATH}&page=2"
     link = f'<https://api.github.com{second_page}>; rel="next"'

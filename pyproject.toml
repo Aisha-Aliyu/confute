@@ -38,7 +38,7 @@ exclude-newer = "7 days"
 select = ["B", "E", "F", "I", "N", "PT", "RUF", "S", "SIM", "UP", "W"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]  # pytest checks with assert
+"tests/*" = ["S101", "S603"]  # pytest checks with assert, and some tests run git
 
 [tool.mypy]
 strict = true

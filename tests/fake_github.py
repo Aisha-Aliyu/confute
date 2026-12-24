@@ -12,7 +12,7 @@ PULL: dict[str, Any] = {
     "state": "open",
     "title": "Round totals to whole kobo",
     "user": {"login": "amina", "id": 1},
-    "base": {"ref": "main", "sha": "a" * 40},
+    "base": {"ref": "main", "sha": "a" * 40, "repo": {"private": False}},
     "head": {"ref": "round-totals", "sha": "b" * 40},
     "additions": 14,
     "deletions": 3,
@@ -34,6 +34,10 @@ FILES: list[dict[str, Any]] = [
 ]
 
 
+def compare_path(base: str, head: str) -> str:
+    return f"/repos/amina/shop/compare/{base}...{head}?per_page=1"
+
+
 class FakeGitHub(httpx.MockTransport):
     def __init__(self, answers: dict[str, httpx.Response] | None = None) -> None:
         super().__init__(self._answer)
@@ -41,6 +45,9 @@ class FakeGitHub(httpx.MockTransport):
         self.answers = {
             PULL_PATH: httpx.Response(200, json=PULL),
             FILES_PATH: httpx.Response(200, json=FILES),
+            compare_path("a" * 40, "b" * 40): httpx.Response(
+                200, json={"merge_base_commit": {"sha": "c" * 40}}
+            ),
         } | (answers or {})
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
