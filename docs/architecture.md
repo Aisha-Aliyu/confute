@@ -8,12 +8,13 @@ Confute is one Python package with a command line. It runs on your machine or on
 
 ```mermaid
 flowchart LR
-    pr["Pull request"] --> github["github<br/>reads and comments"]
+    pr["Pull request"] <--> github["github<br/>reads and writes"]
     github --> review["review<br/>says what changed"]
     review <--> agent["agent<br/>reads code, makes claims"]
     agent <--> sandbox["sandbox<br/>runs one test, no network"]
-    review --> report["report<br/>terminal, JSON, comments"]
-    report --> github
+    review --> report["report<br/>terminal, JSON"]
+    review <--> comments["comments<br/>posts and remembers"]
+    comments <--> github
 ```
 
 | Module | Job | Knows nothing about |
@@ -28,7 +29,8 @@ flowchart LR
 | `tools` | The three things the agent can do: read code, search it, prove a claim | GitHub, how a model works |
 | `agent` | Runs the Claude Agent SDK with those tools, the instructions and a budget | GitHub |
 | `review` | Tells the agent what changed, and collects what it proved | GitHub's API |
-| `report` | Formats what was proven | How it was proven |
+| `report` | Prints what was proven | How it was proven |
+| `comments` | Posts what was proven, and reads back what was posted before | How it was proven |
 | `cli` | Reads the arguments, puts the others together and holds the tokens | |
 
 Keeping these apart is what makes them testable. The sandbox can be tested with tests I write by hand, the verdicts without a single container, and the agent with recorded answers and no bill.
@@ -42,6 +44,8 @@ sequenceDiagram
     participant A as agent
     participant S as sandbox
     R->>G: title, description, changed files
+    G->>R: what was reported before
+    R->>S: run those tests again
     R->>R: map the change
     R->>A: start, with read-only tools and a budget
     loop for each suspicion
@@ -52,6 +56,7 @@ sequenceDiagram
         S-->>R: proven findings only
     end
     R->>G: one review with a comment per finding
+    R->>G: "Fixed" on the ones that are gone
 ```
 
 Findings reach the report through the sandbox and no other way. The agent has no "report a bug" tool. It can only ask for a test to be run, and the sandbox records what was proven. If the model says a bug exists and the test disagrees, the test wins.
@@ -60,7 +65,7 @@ Findings reach the report through the sandbox and no other way. The agent has no
 | --- | --- | --- |
 | passes | fails as predicted | Proven, and this change caused it |
 | can't run, the code is new | fails as predicted | Proven, in new code |
-| fails as predicted | fails as predicted | Already broken. Listed in the report, no comment |
+| fails as predicted | fails as predicted | Already broken. No comment |
 | any | passes | Refuted |
 | any | fails in another way, crashes or times out | Inconclusive |
 | fails in another way, crashes or times out | fails as predicted | Inconclusive |
@@ -79,6 +84,7 @@ A proof has a limit. It shows that the change makes this test fail, and the mode
 | --- | --- | --- |
 | Code and text in the pull request | No | The agent gets it marked as data. It only ever runs inside the sandbox |
 | What the model says | No | It can read files in the checkout and ask for a test. It has no shell, no web access and no way to write files |
+| Comments on the pull request | Only Confute's own | [Decision 7](decisions/0007-let-the-test-decide.md) has the reason |
 | The test container | No | No network, no tokens, no write access to the code, and limits on memory, processes and time. [Decision 5](decisions/0005-run-tests-without-a-network.md) has the reasons |
 | Confute itself | Yes | It has the GitHub token. The agent runs in a process of its own, which gets the model key, because it has to call the model, and doesn't get the GitHub token |
 
@@ -89,6 +95,7 @@ A few attacks this has to stop:
 - A pull request adds a `.env` file that points the API address somewhere else. Confute never loads `.env` files by itself.
 - A title contains terminal control codes. They are stripped before printing.
 - An error message contains `::notice::` or another command for GitHub's runner. The workflow switches these commands off before Confute prints anything.
+- A title or a claim contains `@somebody`, a picture or a link. In comments this stays plain text, so nobody gets a message and no picture gets loaded.
 - A link in the repository points at a private key on the machine. The checkout writes links as small text files, so none of them leads anywhere.
 - Your own git settings name a hook or a filter, and the pull request brings a file of that name. The files are written without your settings, so nothing runs.
 - A Python file is written to choke the parser. Files over 1 MB are skipped, and so is anything the parser gives up on. The map says which.
@@ -109,7 +116,8 @@ A few attacks this has to stop:
 | The SDK is older than the model and doesn't know its price | The report says that the cost is unknown. The budget is kept with a guess |
 | Docker is missing, or the container can't start | The review ends with Docker's own explanation. It never falls back to running tests outside the container |
 | A dependency can't be installed | The review stops with uv's explanation |
-| The same commit is reviewed twice | Each comment carries a fingerprint of its finding, so the second run updates it |
+| The same commit is reviewed twice, or posting stops halfway | Each comment carries its test. The next review runs it first and doesn't report the same bug again |
+| The workflow has no key, as for a pull request from a fork | Nothing is reviewed, and the run says so |
 
 Exit codes: 0 when the command did its job, whatever the verdict, 1 when something went wrong on the way, 2 when the arguments make no sense.
 
@@ -124,8 +132,12 @@ Confute keeps no data of its own. A review sends the title, the description, the
 | `GET /repos/{owner}/{repo}/pulls/{number}` | Title, branches, totals | Pull requests: read |
 | `GET /repos/{owner}/{repo}/pulls/{number}/files` | Changed files, up to 3,000 | Pull requests: read |
 | `GET /repos/{owner}/{repo}/compare/{base}...{head}` | The commit the branch grew out of | Contents: read |
-| `GET /repos/{owner}/{repo}/pulls/{number}/comments` | Find comments from earlier runs | Pull requests: read |
+| `POST /graphql` with `viewer` | Which account the token belongs to | None |
+| `GET /repos/{owner}/{repo}/pulls/{number}/comments` | Find comments from earlier reviews | Pull requests: read |
 | `POST /repos/{owner}/{repo}/pulls/{number}/reviews` | Post all findings at once | Pull requests: write |
+| `PATCH /repos/{owner}/{repo}/pulls/comments/{id}` | Mark a comment as fixed | Pull requests: write |
+
+The last four are only used with `--comment`.
 
 The code itself comes through `git fetch`, which takes two commits and leaves the history behind. Git only gets the token when the repository is private.
 
@@ -135,7 +147,7 @@ The code itself comes through `git fetch`, which takes two commits and leaves th
 | --- | --- | --- | --- |
 | Language | Python 3.14 | The evidence runs on pytest and the Agent SDK speaks Python, so one language covers both | TypeScript, which would have to start Python for every test |
 | Agent | Claude Agent SDK | The loop, the retries, the spending limit and the traffic with the model already exist and are maintained | The plain API, where I would write and test that loop myself. LangGraph, which suits a path you can draw in advance. Here the next file to open depends on the last one |
-| GitHub | REST with httpx | Five calls, with timeouts and errors I can see and test | PyGithub, which covers the whole API and hides the parts I want to control |
+| GitHub | httpx | Seven calls, with timeouts and errors I can see and test | PyGithub, which covers the whole API and hides the parts I want to control |
 | Reading code | `ast`, from Python itself | It reads exactly the Python it runs on, and there is nothing to install | A type checker's index, see [decision 4](decisions/0004-compare-syntax-trees.md) |
 | Checking input | Pydantic | Answers from GitHub and from the model get the same strict check at the edge | Dataclasses and hand-written checks |
 | Isolation | Docker | Already there on GitHub's Linux runners and in Codespaces | bubblewrap, lighter, but Ubuntu 24.04 blocks the kernel feature it needs unless you change a system setting. MicroVMs, stronger, but they need servers of their own |
