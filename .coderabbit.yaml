@@ -1,0 +1,16 @@
+# https://docs.coderabbit.ai/reference/configuration
+reviews:
+  high_level_summary: false
+  poem: false
+  path_filters:
+    - "!uv.lock"
+  path_instructions:
+    - path: "src/**"
+      instructions: >-
+        Text from GitHub (titles, branch names, file paths, code) is untrusted.
+        Flag any place where it reaches a shell, a file path or the terminal
+        unchecked, any network call without a timeout, and any way a token could
+        end up in a log or an error message.
+    - path: "tests/**"
+      instructions: >-
+        Flag tests that would still pass if the behavior they name broke.
