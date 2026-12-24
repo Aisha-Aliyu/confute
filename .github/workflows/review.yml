@@ -39,5 +39,8 @@ jobs:
           MODEL: ${{ inputs.model }}
           BUDGET: ${{ inputs.budget }}
         run: |
+          # The runner obeys printed lines like "::notice::". Some of what follows was
+          # written by a stranger, so switch that off for this step.
+          echo "::stop-commands::$(openssl rand -hex 16)"
           uv run --no-sync confute review "$PULL_REQUEST" --model "$MODEL" --budget "$BUDGET" | tee review.txt
           sed 's/^/    /' review.txt >> "$GITHUB_STEP_SUMMARY"

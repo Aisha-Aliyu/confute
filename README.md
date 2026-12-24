@@ -50,7 +50,7 @@ uv run confute review pallets/click#3030 --budget 1
 
 The agent reads the change and the code around it, writes a test for whatever looks wrong and runs it the same way as above. It prints only what it proved. The review ends when the model has cost as much as the budget allows, in dollars.
 
-This needs a key for Claude. [.env.example](.env.example) lists the two kinds.
+This needs a key for Claude. [.env.example](.env.example) lists the two kinds. The change and the files that the agent opens are sent to Claude, so check that you may do that before you review private code.
 
 ### Map a change
 
