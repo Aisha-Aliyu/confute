@@ -63,6 +63,15 @@ def test_a_long_diff_keeps_the_code_and_loses_the_rest() -> None:
     assert told.endswith("more characters are not shown)")
 
 
+def test_code_with_an_odd_name_still_counts_as_code() -> None:
+    quoted = 'diff --git "a/say \\"hi\\".py" "b/say \\"hi\\".py"\n'
+    diff = f"diff --git a/a.md b/a.md\n{quoted}"
+
+    told = parts(brief(PULL, Change([], []), {}, diff))["diff"]
+
+    assert told.startswith(quoted)
+
+
 def test_odd_bytes_do_not_reach_the_model() -> None:
     odd = b"caf\xe9".decode(errors="surrogateescape")
 

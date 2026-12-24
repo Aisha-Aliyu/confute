@@ -1,3 +1,4 @@
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,25 @@ def test_a_search_stops_after_fifty_lines(code: Checkout) -> None:
 
     assert len(lines) == 51
     assert lines[-1] == "(10 more, so search for something longer)"
+
+
+def test_a_search_only_keeps_the_lines_it_shows(code: Checkout) -> None:
+    for number in range(8):
+        (code.after / f"{number}.txt").write_text("aa\n" * 20_000)
+
+    tracemalloc.start()
+    answer = tools(code).search_code(Search(text="aa"))
+    _, most = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert "(159950 more" in answer
+    assert most < 5_000_000
+
+
+def test_a_search_does_not_follow_links(code: Checkout) -> None:
+    (code.after / "link").symlink_to("../secret")
+
+    assert tools(code).search_code(Search(text="diary")) == "Nothing contains 'diary'."
 
 
 def test_a_proven_claim_is_kept_with_the_words_of_the_rule(code: Checkout) -> None:

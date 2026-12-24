@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Literal
 
@@ -97,14 +98,13 @@ class Tools:
         return "\n".join([*shown, f"({wanted.path} has {len(lines)} lines)"])
 
     def search_code(self, wanted: Search) -> str:
-        found = list(self._matches(wanted.text, self._folders[wanted.version]))
-        if not found:
+        matches = self._matches(wanted.text, self._folders[wanted.version])
+        shown = list(islice(matches, MOST_MATCHES))
+        if not shown:
             return f"Nothing contains {wanted.text!r}."
-        hidden = len(found) - MOST_MATCHES
-        more = (
-            [f"({hidden} more, so search for something longer)"] if hidden > 0 else []
-        )
-        return "\n".join(found[:MOST_MATCHES] + more)
+        if hidden := sum(1 for _ in matches):
+            shown.append(f"({hidden} more, so search for something longer)")
+        return "\n".join(shown)
 
     def prove(self, claim: Claim) -> str:
         self._line(claim.path, claim.line)
@@ -125,7 +125,7 @@ class Tools:
     def _matches(self, text: str, folder: Path) -> Iterator[str]:
         for file in sorted(folder.rglob("*")):
             path = file.relative_to(folder)
-            if path.parts[0] == ".git" or not file.is_file():
+            if path.parts[0] == ".git" or not file.is_file(follow_symlinks=False):
                 continue
             for number, line in enumerate(_read(file).splitlines(), 1):
                 if text in line:

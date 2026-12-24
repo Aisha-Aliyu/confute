@@ -88,7 +88,7 @@ def _code_first(diff: str) -> str:
     """Move the tests and the documentation to the end, since a long diff gets cut."""
 
     def order(file: str) -> tuple[bool, bool]:
-        name = file.partition("\n")[0]
+        name = file.partition("\n")[0].rstrip('"')
         return not name.endswith(".py"), "test" in name
 
     return "".join(sorted(re.split(r"^(?=diff --git )", diff, flags=re.M), key=order))

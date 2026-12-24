@@ -25,6 +25,14 @@ def test_puts_both_versions_side_by_side(origin: Origin) -> None:
     assert not code.after.exists()
 
 
+def test_a_diff_shows_names_the_way_they_are_written(origin: Origin) -> None:
+    before = origin.commit({})
+    after = origin.commit({"café.py": "PRICE = 1\n"})
+
+    with check_out(REF, before, after) as code:
+        assert "diff --git a/café.py b/café.py" in code.diff()
+
+
 def test_a_link_cannot_lead_out_of_the_folder(origin: Origin) -> None:
     (origin.folder / "notes.py").symlink_to("/etc/passwd")
     commit = origin.commit_all()

@@ -80,8 +80,10 @@ def _for_the_network(token: str) -> dict[str, str]:
 def _git(
     folder: Path, *arguments: str, environment: dict[str, str] | None = None
 ) -> str:
-    # Links are written as plain files, so none can lead out of the folder.
-    command = ["git", "-c", "core.symlinks=false", *arguments]
+    # Links are written as plain files, so none can lead out of the folder. Without
+    # the second setting, "café.py" is called "caf\303\251.py".
+    settings = ("-c", "core.symlinks=false", "-c", "core.quotePath=false")
+    command = ["git", *settings, *arguments]
     if environment is None:
         # No settings of your own. A hook or a filter in them would run on files
         # from the pull request, and could even be one of those files.

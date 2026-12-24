@@ -38,12 +38,12 @@ def test_show_admits_when_files_are_missing(capsys: pytest.CaptureFixture[str]) 
 def test_show_keeps_control_characters_out_of_the_terminal(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    crafted = httpx.Response(200, json=PULL | {"title": "Fix\x1b[2Jtypo\rmerged"})
+    crafted = httpx.Response(200, json=PULL | {"title": "Fix\x1b[2Jtypo\rmerged\tnow"})
 
     main(["show", "amina/shop#7"], FakeGitHub({PULL_PATH: crafted}))
 
     printed = capsys.readouterr().out
-    assert printed.startswith("amina/shop#7: Fix[2Jtypomerged\n")
+    assert printed.startswith("amina/shop#7: Fix[2Jtypomerged  now\n")
     assert printed.replace("\n", "").isprintable()
 
 

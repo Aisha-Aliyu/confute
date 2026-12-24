@@ -215,4 +215,4 @@ def _say(run: Run) -> str:
 
 def _printable(text: str) -> str:
     """Drop control characters, so a crafted title cannot rewrite the terminal."""
-    return "".join(char for char in text if char.isprintable())
+    return "".join(char for char in text.expandtabs() if char.isprintable())
