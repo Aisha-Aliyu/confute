@@ -73,6 +73,23 @@ def test_shows_a_long_file_in_pieces(code: Checkout) -> None:
     assert lines[-1] == "(long.py has 1000 lines)"
 
 
+def test_shows_the_rest_of_a_file_from_any_line(code: Checkout) -> None:
+    (code.after / "long.py").write_text("x\n" * 402)
+
+    shown = tools(code).read_code(Read(path="long.py", first_line=401))
+
+    assert shown.splitlines()[:-1] == ["  401  x", "  402  x"]
+
+
+def test_knows_the_path_that_a_test_would_use(code: Checkout) -> None:
+    desk = tools(code)
+
+    desk.prove(claim(path="/code/shop.py"))
+
+    assert "return prices[0]" in desk.read_code(Read(path="/code/shop.py"))
+    assert desk.findings[0].claim.path == "shop.py"
+
+
 @pytest.mark.parametrize("path", ["../secret", "/etc/passwd", "docs", "nowhere.py"])
 def test_only_reads_files_of_the_repository(code: Checkout, path: str) -> None:
     with pytest.raises(ToolError, match="There is no file"):

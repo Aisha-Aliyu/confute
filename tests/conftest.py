@@ -72,4 +72,4 @@ def signed_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "not a real key")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "not a real key")

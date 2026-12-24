@@ -8,7 +8,7 @@ To confute something is to prove it wrong with evidence.
 
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent, and it is new: so far it has only run against a scripted stand-in for the model. The [roadmap](docs/roadmap.md) shows what comes next.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It runs from start to end, and nobody has measured yet how many bugs it finds. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Try it
 
@@ -50,7 +50,17 @@ uv run confute review pallets/click#3030 --budget 1
 
 The agent reads the change and the code around it, writes a test for whatever looks wrong and runs it the same way as above. It prints only what it proved. The review ends when the model has cost as much as the budget allows, in dollars.
 
-This needs a key for Claude. [.env.example](.env.example) lists the two kinds. The change and the files that the agent opens are sent to Claude, so check that you may do that before you review private code.
+This needs a key for Claude. The change and the files that the agent opens are sent to the company behind the model, so check that you may do that before you review private code.
+
+It also works with a model of another company, if that company answers in Anthropic's format. OpenRouter does, and some of its models are free:
+
+```shell
+export ANTHROPIC_BASE_URL=https://openrouter.ai/api
+export ANTHROPIC_AUTH_TOKEN=...
+uv run confute review marshmallow-code/marshmallow#2894 --model "nvidia/nemotron-3.5-super-vl:free" --budget 10
+```
+
+Free models are slower and find less, and Anthropic [doesn't support](https://code.claude.com/docs/en/llm-gateway) this setup. Confute doesn't know what such a model costs, so it counts with a high price. That is why the budget here is 10. [.env.example](.env.example) lists all the keys that Confute takes.
 
 ### Use it on your pull requests
 

@@ -1,10 +1,12 @@
 import asyncio
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from urllib.parse import urlsplit
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -12,6 +14,7 @@ from claude_agent_sdk import (
     ClaudeSDKError,
     ResultMessage,
     SdkMcpTool,
+    SystemMessage,
     create_sdk_mcp_server,
 )
 from pydantic import BaseModel
@@ -21,7 +24,8 @@ from confute.sandbox import SandboxError
 from confute.tools import Claim, Read, Search, Tools
 
 MOST_STEPS = 60
-RETRIES = 5  # about 15 seconds. A wrong key is tried again as well.
+LONGEST = 20 * 60  # seconds
+RETRIES = 7  # about a minute, so that a limit per minute is over by then
 
 _INSTRUCTIONS = Path(__file__).with_name("instructions.md")
 
@@ -35,6 +39,7 @@ class Investigation:
 
     cost: float | None = None  # in dollars, None if nobody knows
     steps: int | None = None
+    tokens: int | None = None
     stopped: str = ""  # why it ended early, empty if it did not
 
 
@@ -87,18 +92,24 @@ async def investigate(
                 "CLAUDE_AGENT_SDK_CLIENT_APP": f"confute/{version('confute')}",
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",  # no telemetry
                 "CLAUDE_CODE_MAX_RETRIES": str(RETRIES),
-            },
+            }
+            | _other_company(),
             extra_args={"no-session-persistence": None},
             stderr=log.append,
         )
         try:
-            async with ClaudeSDKClient(options) as client:
+            async with asyncio.timeout(LONGEST), ClaudeSDKClient(options) as client:
                 await client.query(brief)
                 async for message in client.receive_response():
                     if broken:
                         raise broken[0]
+                    if isinstance(message, SystemMessage):
+                        _explain_wait(message, tools.tell)
                     if isinstance(message, ResultMessage):
                         return _sum_up(message)
+        except TimeoutError as error:
+            minutes = LONGEST // 60
+            raise AgentError(f"It took longer than {minutes} minutes.") from error
         except ClaudeSDKError as error:
             # The SDK also logs notes, like "[claude-code:unrecognized_model] ...".
             said = [line for line in log if not line.startswith("[claude-code:")]
@@ -107,23 +118,63 @@ async def investigate(
     raise AgentError("The agent stopped without an answer.")
 
 
+def _other_company() -> dict[str, str]:
+    """Settings for a model that is not from Anthropic, if there is one."""
+    address = os.environ.get("ANTHROPIC_BASE_URL", "")
+    key = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
+    if bool(address) != bool(key):
+        raise AgentError(
+            "ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN belong together: the address"
+            " of another provider and the key for it."
+        )
+    if not address:
+        return {}
+    url = urlsplit(address)
+    if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise AgentError(
+            "ANTHROPIC_BASE_URL has to start with https://, or others could read the"
+            " key on its way."
+        )
+    # A key for Claude must not end up at that company.
+    return {"ANTHROPIC_API_KEY": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}
+
+
+def _explain_wait(message: SystemMessage, tell: Callable[[str], None]) -> None:
+    if message.subtype != "api_retry":
+        return
+    if message.data.get("error_status") == 401:
+        raise AgentError("The model's provider doesn't accept the key.")
+    seconds = message.data.get("retry_delay_ms", 0) / 1000
+    reason = message.data.get("error", "unknown")
+    tell(f"no answer from the model ({reason}), next try in {seconds:.0f} s")
+
+
 def _sum_up(result: ResultMessage) -> Investigation:
+    usage = list((result.model_usage or {}).values())
+    # The SDK guesses the price of a model from another provider, and of one that is
+    # newer than itself.
+    guessed = any(dict(each).get("costBasis") == "unknown" for each in usage)
+    budget = "The budget ran out."
+    if guessed:
+        budget += " The price of this model is unknown, so that is a guess."
     stopped = {
-        "error_max_budget_usd": "The budget ran out.",
+        "error_max_budget_usd": budget,
         "error_max_turns": f"It took more than {MOST_STEPS} steps.",
     }.get(result.subtype, "")
     if result.is_error and not stopped:
         reason = result.result or " ".join(result.errors or ()) or result.subtype
         if "/login" in reason:
             raise AgentError(
-                "Confute needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN to call"
-                " Claude. The file .env.example explains both."
+                "Confute needs a key to call the model. The file .env.example lists"
+                " the kinds it takes."
             )
         raise AgentError(f"The agent stopped: {reason}")
-    # For a model that is newer than the SDK, the cost is a guess.
-    guessed = any(
-        dict(usage).get("costBasis") == "unknown"
-        for usage in (result.model_usage or {}).values()
-    )
     cost = None if guessed else result.total_cost_usd
-    return Investigation(cost, result.num_turns, stopped)
+    tokens = sum(
+        each["inputTokens"]
+        + each["cacheReadInputTokens"]
+        + each["cacheCreationInputTokens"]
+        + each["outputTokens"]
+        for each in usage
+    )
+    return Investigation(cost, result.num_turns, tokens, stopped)

@@ -82,14 +82,16 @@ def test_odd_bytes_do_not_reach_the_model() -> None:
 def review_that_breaks_off(
     origin: Origin,
     monkeypatch: pytest.MonkeyPatch,
-    error: ReadableError,
+    ending: ReadableError | Investigation,
     verdicts: list[Verdict],
 ) -> Review:
     async def break_off(
         brief: str, tools: Tools, model: str, budget: float
     ) -> Investigation:
         tools.verdicts.extend(verdicts)
-        raise error
+        if isinstance(ending, Investigation):
+            return ending
+        raise ending
 
     monkeypatch.setattr("confute.review.investigate", break_off)
     monkeypatch.setattr("confute.review.Sandbox", lambda code: None)
@@ -108,11 +110,16 @@ def test_what_was_tested_survives_a_failure(
     assert result.investigation == Investigation(stopped=str(error))
 
 
-def test_a_failure_before_any_test_is_a_failure(
-    origin: Origin, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "ending", [AgentError("Too slow."), Investigation(1.1, 9, stopped="Too slow.")]
+)
+def test_a_review_without_a_single_test_has_failed(
+    ending: ReadableError | Investigation,
+    origin: Origin,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(AgentError, match="It died"):
-        review_that_breaks_off(origin, monkeypatch, AgentError("It died."), [])
+    with pytest.raises(AgentError, match="Too slow"):
+        review_that_breaks_off(origin, monkeypatch, ending, [])
 
 
 class QuickSandbox:
