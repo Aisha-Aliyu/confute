@@ -3,7 +3,7 @@
 Each step ends with something you can run.
 
 - [x] Read a pull request. `confute show` prints the title, branches and changed files of any pull request you can access. Tests, types, lint and security checks run on every change.
-- [ ] Map the change. Turn each patch into exact line numbers, find the functions they belong to and the code that calls them.
+- [x] Map the change. `confute map` compares the code before and after, names the functions that are new, changed or gone, and lists the places that use them.
 - [ ] Prove or drop. Run a pytest file against the code before and after the change, in a container with no network, and return a verdict.
 - [ ] Investigate. The agent reads the change, makes a claim, writes the test and gets its verdict. First complete review in the terminal.
 - [ ] Comment. Post proven findings on the right lines, once, from a GitHub Action.
