@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Self
+from typing import Annotated, Self
 
 import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
@@ -17,11 +17,18 @@ class GitHubError(Exception):
     """Something the person running the command can read and act on."""
 
 
+# These are handed to git, where a value starting with a dash would be an option.
+type CommitId = Annotated[str, Field(pattern=r"^[0-9a-f]{40,64}$")]
+
+
 class PullRequest(BaseModel, frozen=True):
     title: str
     author: str = Field(validation_alias=AliasPath("user", "login"))
     base: str = Field(validation_alias=AliasPath("base", "ref"))
+    base_commit: CommitId = Field(validation_alias=AliasPath("base", "sha"))
     head: str = Field(validation_alias=AliasPath("head", "ref"))
+    head_commit: CommitId = Field(validation_alias=AliasPath("head", "sha"))
+    is_private: bool = Field(validation_alias=AliasPath("base", "repo", "private"))
     additions: int
     deletions: int
     changed_files: int
@@ -32,6 +39,10 @@ class ChangedFile(BaseModel, frozen=True):
     status: str
     additions: int
     deletions: int
+
+
+class _Comparison(BaseModel, frozen=True):
+    merge_base: CommitId = Field(validation_alias=AliasPath("merge_base_commit", "sha"))
 
 
 class GitHub:
@@ -70,6 +81,12 @@ class GitHub:
             page = self._get(url)
             yield from _parse(list[ChangedFile], page)
             url = page.links.get("next", {}).get("url")
+
+    def merge_base(self, ref: PullRequestRef, pull: PullRequest) -> str:
+        """The commit the branch grew out of. Its base may have moved on since."""
+        commits = f"{pull.base_commit}...{pull.head_commit}"
+        page = self._get(f"/repos/{ref.owner}/{ref.repo}/compare/{commits}?per_page=1")
+        return _parse(_Comparison, page).merge_base
 
     def _get(self, url: str) -> httpx.Response:
         try:

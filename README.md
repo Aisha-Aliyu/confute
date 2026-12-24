@@ -8,27 +8,37 @@ To confute something is to prove it wrong with evidence.
 
 ## Where it stands
 
-Confute is under construction. Today the command line can read any pull request you have access to and print what it changes. Reviewing comes next, and the [roadmap](docs/roadmap.md) shows the order.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes and finds the code that uses them. Proving bugs comes next, and the [roadmap](docs/roadmap.md) shows the order.
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It downloads Python 3.14 if you don't have it.
+You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv downloads Python 3.14 if you don't have it.
 
 ```shell
 git clone https://github.com/Aisha-Aliyu/confute
 cd confute
-uv run confute show pallets/flask#5014
+uv run confute map pallets/flask#5014
 ```
 
 ```text
 pallets/flask#5014: Require a non empty name for blueprints
-require-a-non-empty-name-for-blueprints into main, by evgenymozhaev
-Files changed: 3 (+10 -0)
 
-  modified  +2     -0     CHANGES.rst
-  modified  +3     -0     src/flask/blueprints.py
-  modified  +5     -0     tests/test_blueprints.py
+changed  Blueprint.__init__
+  src/flask/blueprints.py:172
+  Uses by name: 73
+    src/flask/debughelpers.py:125 in explain_template_loading_attempts
+    examples/celery/src/task_app/views.py:7
+    examples/tutorial/flaskr/auth.py:16
+    examples/tutorial/flaskr/blog.py:13
+    tests/test_apps/blueprintapp/apps/admin/__init__.py:4
+    and 68 more
+
+added    test_empty_name_not_allowed
+  tests/test_blueprints.py:259
+  Uses by name: 0
 ```
+
+The map leaves out comments, docstrings and formatting, because they don't change what the code does. For the title, the branches and the plain list of files, use `confute show`.
 
 GitHub allows 60 requests an hour without a token. Set `GITHUB_TOKEN` to raise that to 5,000 and to read your private repositories. [.env.example](.env.example) explains how.
 
