@@ -8,7 +8,7 @@ To confute something is to prove it wrong with evidence.
 
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. Next it learns to write that test itself. The [roadmap](docs/roadmap.md) shows the order.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent, and it is new: so far it has only run against a scripted stand-in for the model. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Try it
 
@@ -41,6 +41,16 @@ Proven. The old code passes the test and the new code fails it.
 On one of GitHub's machines this took 21 seconds the first time, and 10 once Docker had the image.
 
 Both versions run in containers without a network, and so far on Python 3.14 only. The dependencies come from `pyproject.toml`, or from `requirements.txt` if there is no such list. [Decision 5](docs/decisions/0005-run-tests-without-a-network.md) explains what that rules out.
+
+### Let Confute look for the bug
+
+```shell
+uv run confute review pallets/click#3030 --budget 1
+```
+
+The agent reads the change and the code around it, writes a test for whatever looks wrong and runs it the same way as above. It prints only what it proved. The review ends when the model has cost as much as the budget allows, in dollars.
+
+This needs a key for Claude. [.env.example](.env.example) lists the two kinds.
 
 ### Map a change
 

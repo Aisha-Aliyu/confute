@@ -1,7 +1,7 @@
 import argparse
 import os
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
 from importlib.metadata import version
 from pathlib import Path
@@ -9,13 +9,18 @@ from pathlib import Path
 import httpx
 
 from confute.change import Touched, Use, find_uses, read_change
-from confute.checkout import Checkout, CheckoutError, check_out
-from confute.github import GitHub, GitHubError, PullRequest
+from confute.checkout import Checkout, check_out
+from confute.errors import ReadableError
+from confute.github import GitHub, PullRequest
 from confute.proof import check_prediction, prove
 from confute.pull_request import PullRequestRef
-from confute.sandbox import Run, Sandbox, SandboxError
+from confute.sandbox import Run, Sandbox
 
 SHOWN_USES = 5
+MODEL = "claude-sonnet-5-6"
+BUDGET = 1.0
+
+type Command = Callable[[GitHub, argparse.Namespace], Iterator[str]]
 
 
 def main(
@@ -26,7 +31,7 @@ def main(
         with GitHub(_token(), transport) as github:
             for line in arguments.command(github, arguments):
                 print(_printable(line))
-    except (GitHubError, CheckoutError, SandboxError) as error:
+    except ReadableError as error:
         print(f"confute: {_printable(str(error))}", file=sys.stderr)
         return 1
     return 0
@@ -41,11 +46,8 @@ def _parser() -> argparse.ArgumentParser:
         "--version", action="version", version=f"confute {version('confute')}"
     )
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
-    for name, command, purpose in (
-        ("show", _show, "print what a pull request changes"),
-        ("map", _map, "print the functions it touches and where they are used"),
-        ("prove", _prove, "run a test on the code before and after"),
-    ):
+
+    def add(name: str, command: Command, purpose: str) -> argparse.ArgumentParser:
         subparser = commands.add_parser(name, help=purpose)
         subparser.set_defaults(command=command)
         subparser.add_argument(
@@ -53,15 +55,31 @@ def _parser() -> argparse.ArgumentParser:
             type=_reference,
             help="a pull request link, or OWNER/REPO#NUMBER",
         )
-    subparser.add_argument(
+        return subparser
+
+    add("show", _show, "print what a pull request changes")
+    add("map", _map, "print the functions it touches and where they are used")
+    prove = add("prove", _prove, "run a test of yours on the code before and after")
+    prove.add_argument(
         "test", type=_test, help="a file with one pytest test that the bug makes fail"
     )
-    subparser.add_argument(
+    prove.add_argument(
         "--expect",
         required=True,
         type=_prediction,
         metavar="ERROR",
         help="part of the error you predict, like 'assert 90 == 100'",
+    )
+    review = add("review", _review, "look for bugs and print the ones it can prove")
+    review.add_argument(
+        "--model", default=MODEL, help="the Claude model to use (%(default)s)"
+    )
+    review.add_argument(
+        "--budget",
+        default=BUDGET,
+        type=_dollars,
+        metavar="DOLLARS",
+        help="stop when the model has cost this much (%(default)s)",
     )
     return parser
 
@@ -89,6 +107,13 @@ def _prediction(text: str) -> str:
         return check_prediction(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _dollars(text: str) -> float:
+    amount = float(text)
+    if not 0 < amount < 1000:
+        raise argparse.ArgumentTypeError("a budget is more than 0 and less than 1000")
+    return amount
 
 
 def _check_out(
@@ -161,6 +186,25 @@ def _prove(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
     yield f"new code  {_say(proof.after)}"
     yield ""
     yield f"{proof.verdict.capitalize()}. {proof.reason}"
+
+
+def _review(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
+    # Loading the agent takes half a second that the other commands can do without.
+    from confute.report import report
+    from confute.review import review
+
+    ref = arguments.pull_request
+    pull = github.pull_request(ref)
+    yield f"{ref}: {pull.title}"
+    with _check_out(github, ref, pull) as code:
+        result = review(pull, code, arguments.model, arguments.budget, _tell)
+    yield ""
+    yield from report(result)
+
+
+def _tell(text: str) -> None:
+    """Show progress without mixing it into the result."""
+    print(_printable(text), file=sys.stderr, flush=True)
 
 
 def _say(run: Run) -> str:
