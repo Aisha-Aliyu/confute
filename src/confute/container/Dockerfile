@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.13.17-python3.14-trixie-slim
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.14-trixie-slim
 
 ENV UV_SYSTEM_PYTHON=1 UV_NO_CACHE=1
 RUN uv pip install --quiet pytest==9.2.0
