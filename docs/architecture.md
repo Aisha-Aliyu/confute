@@ -23,12 +23,13 @@ flowchart LR
 | `checkout` | Downloads the code before and after the change into two folders | What the code says |
 | `python_file` | Reads one Python file: what it defines and which names it uses | Git, GitHub |
 | `change` | Compares the two versions and finds what uses the parts that changed | GitHub, models |
-| `sandbox` | Runs a pytest file on two versions of the code and gives a verdict | GitHub, models |
+| `sandbox` | Runs one test on one version of the code, in a locked container | GitHub, models |
+| `proof` | Has the test run on both versions and gives the verdict | Docker, GitHub, models |
 | `agent` | Runs the Claude Agent SDK with a short list of tools | GitHub |
 | `report` | Formats what was proven | How it was proven |
 | `review` | Puts the others together and holds the tokens | |
 
-Keeping these apart is what makes them testable. The sandbox can be tested with tests I write by hand, and the agent can be tested with recorded answers and no bill.
+Keeping these apart is what makes them testable. The sandbox can be tested with tests I write by hand, the verdicts without a single container, and the agent with recorded answers and no bill.
 
 ## One review
 
@@ -57,11 +58,16 @@ Findings reach the report through the sandbox and no other way. The agent has no
 | --- | --- | --- |
 | passes | fails as predicted | Proven, and this change caused it |
 | can't run, the code is new | fails as predicted | Proven, in new code |
-| fails | fails | Already broken. Listed in the report, no comment |
+| fails as predicted | fails as predicted | Already broken. Listed in the report, no comment |
 | any | passes | Refuted |
-| any | crashes, times out, or changes its mind between runs | Inconclusive |
+| any | fails in another way, crashes or times out | Inconclusive |
+| fails in another way, crashes or times out | fails as predicted | Inconclusive |
 
-"As predicted" matters. A test can fail because of a typo in the test. The claim names the wrong result it expects, and a failure for any other reason doesn't count.
+"As predicted" matters. A test can fail because of a typo in the test. The claim names the wrong result it expects, like `assert 90 == 100`, and a failure for any other reason doesn't count.
+
+"Can't run" means that the test file itself hit the error, for example because it imports a function that didn't exist yet. When the error comes from inside the old code, the old code did run, and it was broken in its own way.
+
+Before a finding counts as proven, both versions have to give the same result three times. A test that changes its mind is inconclusive.
 
 ## What is trusted
 
@@ -69,7 +75,7 @@ Findings reach the report through the sandbox and no other way. The agent has no
 | --- | --- | --- |
 | Code and text in the pull request | No | The agent gets it marked as data. It only ever runs inside the sandbox |
 | What the model says | No | It can read files in the checkout and ask for a test. It has no shell, no web access and no way to write files |
-| The test container | No | No network, no tokens, no write access to the code, a memory limit and a time limit |
+| The test container | No | No network, no tokens, no write access to the code, and limits on memory, processes and time. [Decision 5](decisions/0005-run-tests-without-a-network.md) has the reasons |
 | `review` | Yes | It is the only part that sees the GitHub token. The agent's process gets the model key, because it has to call the model, and nothing else |
 
 A few attacks this has to stop:
@@ -81,6 +87,8 @@ A few attacks this has to stop:
 - A link in the repository points at a private key on the machine. The checkout writes links as small text files, so none of them leads anywhere.
 - Your own git settings name a hook or a filter, and the pull request brings a file of that name. The files are written without your settings, so nothing runs.
 - A Python file is written to choke the parser. Files over 1 MB are skipped, and so is anything the parser gives up on. The map says which.
+- A pull request adds a dependency that runs a script while it is being installed. Only wheels are accepted, and unpacking a wheel runs nothing.
+- The code prints without end, eats memory or keeps starting processes. What it prints goes nowhere, at most 100 KB of the answer is read, and it is stopped at 1 GB, 256 processes or 60 seconds.
 - A pull request from a fork changes the workflow to print the secrets. Confute uses GitHub's `pull_request` event, which gives forks no secrets. It must never be switched to `pull_request_target` with the fork's code checked out.
 
 ## When something fails
@@ -93,11 +101,11 @@ A few attacks this has to stop:
 | A changed file isn't valid Python | The map lists it as skipped and carries on with the rest |
 | The model's API fails | The SDK retries. If that doesn't help, the review ends, keeps what was proven and says it is partial |
 | The budget runs out | Same: partial, and it says so |
-| The container can't start | The review stops. It never falls back to running tests outside the container |
-| The project's tests can't be installed | The review stops and shows the last lines of the install log |
+| Docker is missing, or the container can't start | The review stops with Docker's own explanation. It never falls back to running tests outside the container |
+| A dependency can't be installed | The review stops with uv's explanation |
 | The same commit is reviewed twice | Each comment carries a fingerprint of its finding, so the second run updates it |
 
-Exit codes: 0 when the command did its job, 1 when something went wrong on the way, 2 when the arguments make no sense.
+Exit codes: 0 when the command did its job, whatever the verdict, 1 when something went wrong on the way, 2 when the arguments make no sense.
 
 ## Data
 

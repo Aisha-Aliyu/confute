@@ -2,14 +2,18 @@ import argparse
 import os
 import sys
 from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager
 from importlib.metadata import version
+from pathlib import Path
 
 import httpx
 
 from confute.change import Touched, Use, find_uses, read_change
-from confute.checkout import CheckoutError, check_out
-from confute.github import GitHub, GitHubError
+from confute.checkout import Checkout, CheckoutError, check_out
+from confute.github import GitHub, GitHubError, PullRequest
+from confute.proof import check_prediction, prove
 from confute.pull_request import PullRequestRef
+from confute.sandbox import Run, Sandbox, SandboxError
 
 SHOWN_USES = 5
 
@@ -20,9 +24,9 @@ def main(
     arguments = _parser().parse_args(argv)
     try:
         with GitHub(_token(), transport) as github:
-            for line in arguments.command(github, arguments.pull_request):
+            for line in arguments.command(github, arguments):
                 print(_printable(line))
-    except (GitHubError, CheckoutError) as error:
+    except (GitHubError, CheckoutError, SandboxError) as error:
         print(f"confute: {_printable(str(error))}", file=sys.stderr)
         return 1
     return 0
@@ -40,6 +44,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, command, purpose in (
         ("show", _show, "print what a pull request changes"),
         ("map", _map, "print the functions it touches and where they are used"),
+        ("prove", _prove, "run a test on the code before and after"),
     ):
         subparser = commands.add_parser(name, help=purpose)
         subparser.set_defaults(command=command)
@@ -48,6 +53,16 @@ def _parser() -> argparse.ArgumentParser:
             type=_reference,
             help="a pull request link, or OWNER/REPO#NUMBER",
         )
+    subparser.add_argument(
+        "test", type=_test, help="a file with one pytest test that the bug makes fail"
+    )
+    subparser.add_argument(
+        "--expect",
+        required=True,
+        type=_prediction,
+        metavar="ERROR",
+        help="part of the error you predict, like 'assert 90 == 100'",
+    )
     return parser
 
 
@@ -62,7 +77,30 @@ def _reference(text: str) -> PullRequestRef:
         raise argparse.ArgumentTypeError(str(error)) from error
 
 
-def _show(github: GitHub, ref: PullRequestRef) -> Iterator[str]:
+def _test(path: str) -> str:
+    try:
+        return Path(path).read_text("utf-8")
+    except (OSError, ValueError) as error:
+        raise argparse.ArgumentTypeError(f"can't read {path}: {error}") from error
+
+
+def _prediction(text: str) -> str:
+    try:
+        return check_prediction(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _check_out(
+    github: GitHub, ref: PullRequestRef, pull: PullRequest
+) -> AbstractContextManager[Checkout]:
+    # Anyone can download a public repository, so git gets no token for one.
+    token = _token() if pull.is_private else ""
+    return check_out(ref, github.merge_base(ref, pull), pull.head_commit, token)
+
+
+def _show(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
+    ref = arguments.pull_request
     pull = github.pull_request(ref)
     files = list(github.changed_files(ref))
     yield f"{ref}: {pull.title}"
@@ -78,12 +116,10 @@ def _show(github: GitHub, ref: PullRequestRef) -> Iterator[str]:
         yield f"  and {unlisted} more that GitHub does not list"
 
 
-def _map(github: GitHub, ref: PullRequestRef) -> Iterator[str]:
+def _map(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
+    ref = arguments.pull_request
     pull = github.pull_request(ref)
-    before = github.merge_base(ref, pull)
-    # Anyone can download a public repository, so git gets no token for one.
-    token = _token() if pull.is_private else ""
-    with check_out(ref, before, pull.head_commit, token) as code:
+    with _check_out(github, ref, pull) as code:
         change = read_change(code)
         uses = find_uses(code.after, change.touched)
     yield f"{ref}: {pull.title}"
@@ -110,6 +146,26 @@ def _describe(item: Touched, uses: Sequence[Use]) -> Iterator[str]:
         yield f"    {use.path}:{use.line}{inside}"
     if len(uses) > SHOWN_USES:
         yield f"    and {len(uses) - SHOWN_USES} more"
+
+
+def _prove(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
+    ref = arguments.pull_request
+    pull = github.pull_request(ref)
+    yield f"{ref}: {pull.title}"
+    with _check_out(github, ref, pull) as code:
+        before, after = Sandbox(code.before), Sandbox(code.after)
+        proof = prove(arguments.test, arguments.expect, before.run, after.run)
+    yield ""
+    if proof.before:
+        yield f"old code  {_say(proof.before)}"
+    yield f"new code  {_say(proof.after)}"
+    yield ""
+    yield f"{proof.verdict.capitalize()}. {proof.reason}"
+
+
+def _say(run: Run) -> str:
+    first_line = run.error.partition("\n")[0]
+    return f"{run.outcome}  {first_line}".rstrip()
 
 
 def _printable(text: str) -> str:

@@ -1,8 +1,10 @@
+import os
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from conftest import Origin
+from conftest import Origin, needs_docker
 from fake_github import PULL, PULL_PATH, FakeGitHub, compare_path
 
 from confute.checkout import CheckoutError
@@ -152,6 +154,47 @@ def test_map_gives_git_the_token_only_for_a_private_repository(
 
     assert given == [token]
     assert capsys.readouterr().err == "confute: git fetch failed: [2Jno\n"
+
+
+@needs_docker
+def test_prove_shows_that_a_change_broke_something(
+    origin: Origin, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = origin.commit({"shop.py": "def total(prices):\n    return sum(prices)\n"})
+    head = origin.commit({"shop.py": "def total(prices):\n    return prices[0]\n"})
+    test = tmp_path / "test_total.py"
+    test.write_text(
+        "import shop\n\n\ndef test_it():\n    assert shop.total([90, 10]) == 100\n"
+    )
+
+    command = ["prove", "amina/shop#7", str(test), "--expect", "assert 90 == 100"]
+    assert main(command, pull_request(start, start, head)) == 0
+
+    assert capsys.readouterr().out.splitlines() == [
+        "amina/shop#7: Round totals to whole kobo",
+        "",
+        "old code  passed",
+        "new code  failed  AssertionError: assert 90 == 100",
+        "",
+        "Proven. The old code passes the test and the new code fails it.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("test", "prediction", "complaint"),
+    [
+        ("missing.py", "assert 90 == 100", "can't read missing.py"),
+        (os.devnull, "AssertionError", "Predict the wrong result itself"),
+    ],
+)
+def test_prove_checks_its_arguments_first(
+    test: str, prediction: str, complaint: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["prove", "amina/shop#7", test, "--expect", prediction], FakeGitHub())
+
+    assert stop.value.code == 2
+    assert complaint in capsys.readouterr().err
 
 
 def test_github_errors_go_to_stderr(capsys: pytest.CaptureFixture[str]) -> None:
