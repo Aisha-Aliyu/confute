@@ -92,7 +92,12 @@ def _git(
         }
     try:
         done = subprocess.run(  # noqa: S603  (a list, so no shell reads it)
-            command, cwd=folder, env=environment, capture_output=True, timeout=120
+            command,
+            cwd=folder,
+            env=environment,
+            umask=0o022,  # the test container reads these files as another user
+            capture_output=True,
+            timeout=120,
         )
     except FileNotFoundError as error:
         raise CheckoutError("Confute needs git, and it is not installed.") from error

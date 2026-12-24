@@ -1,3 +1,5 @@
+import os
+import stat
 import subprocess
 from base64 import b64encode
 from pathlib import Path
@@ -31,6 +33,19 @@ def test_a_link_cannot_lead_out_of_the_folder(origin: Origin) -> None:
         notes = code.after / "notes.py"
         assert not notes.is_symlink()
         assert notes.read_text() == "/etc/passwd"
+
+
+def test_the_container_can_read_the_files(origin: Origin) -> None:
+    commit = origin.commit({"shop.py": ""})
+    mine = os.umask(0o077)
+    try:
+        with check_out(REF, commit, commit) as code:
+            assert stat.filemode(code.after.stat().st_mode) == "drwxr-xr-x"
+            assert (
+                stat.filemode((code.after / "shop.py").stat().st_mode) == "-rw-r--r--"
+            )
+    finally:
+        os.umask(mine)
 
 
 @pytest.mark.parametrize(

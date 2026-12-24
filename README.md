@@ -8,15 +8,43 @@ To confute something is to prove it wrong with evidence.
 
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes and finds the code that uses them. Proving bugs comes next, and the [roadmap](docs/roadmap.md) shows the order.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. Next it learns to write that test itself. The [roadmap](docs/roadmap.md) shows the order.
 
 ## Try it
 
-You need git and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv downloads Python 3.14 if you don't have it.
+You need git, [uv](https://docs.astral.sh/uv/getting-started/installation/) and, to run tests, Docker. uv downloads Python 3.14 if you don't have it.
 
 ```shell
 git clone https://github.com/Aisha-Aliyu/confute
 cd confute
+```
+
+### Prove a bug
+
+Click 8.3.0 came out in September 2025 with [a bug](https://github.com/pallets/click/issues/3066): a command called from another command got an internal marker, `Sentinel.UNSET`, where it expected `None`. Two months later, 8.3.1 fixed it. [This test](examples/click_3030.py) says what should happen, so Confute can tell whether pull request 3030 broke it:
+
+```shell
+uv run confute prove pallets/click#3030 examples/click_3030.py --expect "Sentinel.UNSET"
+```
+
+```text
+pallets/click#3030: Differentiate absence of value and value of absence for `default` and `flag_value` arguments
+
+old code  passed
+new code  failed  AssertionError: assert 'Sentinel.UNSET\n' == 'None\n'
+
+Proven. The old code passes the test and the new code fails it.
+```
+
+`--expect` is your prediction: part of the error you will see if you are right. When the test fails in any other way, the verdict is "inconclusive".
+
+On one of GitHub's machines this took 21 seconds the first time, and 10 once Docker had the image.
+
+Both versions run in containers without a network, and so far on Python 3.14 only. The dependencies come from `pyproject.toml`, or from `requirements.txt` if there is no such list. [Decision 5](docs/decisions/0005-run-tests-without-a-network.md) explains what that rules out.
+
+### Map a change
+
+```shell
 uv run confute map pallets/flask#5014
 ```
 
