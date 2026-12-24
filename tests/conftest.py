@@ -5,6 +5,20 @@ from pathlib import Path
 import pytest
 
 
+def _docker_runs() -> bool:
+    command = ["docker", "info"]
+    try:
+        return subprocess.run(command, capture_output=True).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+# GitHub never skips these, so a broken Docker there turns the check red.
+needs_docker = pytest.mark.skipif(
+    not os.environ.get("CI") and not _docker_runs(), reason="Docker is not running"
+)
+
+
 class Origin:
     """A repository on disk that plays the part of github.com/amina/shop."""
 
