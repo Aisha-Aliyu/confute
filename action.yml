@@ -1,0 +1,54 @@
+name: Confute
+description: Reviews a pull request and only reports the bugs that a test proves
+author: Aisha Aliyu
+branding:
+  icon: check-square
+  color: gray-dark
+
+inputs:
+  anthropic-api-key:
+    description: A key for Claude, from platform.claude.com
+  claude-code-oauth-token:
+    description: Instead of a key, a token for your Claude plan
+  pull-request:
+    description: The pull request to review, if it is not the one that started the workflow
+    default: ${{ github.event.pull_request.html_url }}
+  model:
+    description: Another Claude model than the usual one
+  budget:
+    description: Stop when the model has cost this many dollars. If you leave it out, 1
+  comment:
+    description: Post what was proven on the pull request. If false, it is only in the summary of the run
+    default: "true"
+  github-token:
+    description: Reads the pull request and writes the comments
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PULL_REQUEST: ${{ inputs.pull-request }}
+        MODEL: ${{ inputs.model }}
+        BUDGET: ${{ inputs.budget }}
+        COMMENT: ${{ inputs.comment }}
+      run: |
+        if [ -z "$ANTHROPIC_API_KEY$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+          echo "::notice title=Not reviewed::Confute got no key for Claude. GitHub never gives one to pull requests from forks or from Dependabot."
+          exit
+        fi
+        pipx run uv==0.13.17 sync --project "$GITHUB_ACTION_PATH" --locked --no-dev
+
+        options=()
+        if [ -n "$MODEL" ]; then options+=(--model "$MODEL"); fi
+        if [ -n "$BUDGET" ]; then options+=(--budget "$BUDGET"); fi
+        if [ "$COMMENT" = true ]; then options+=(--comment); fi
+        # The runner obeys printed lines like "::notice::". Some of what follows was
+        # written by a stranger, so switch that off for this step.
+        echo "::stop-commands::$(openssl rand -hex 16)"
+        "$GITHUB_ACTION_PATH/.venv/bin/confute" review "$PULL_REQUEST" "${options[@]}" | tee "$RUNNER_TEMP/review.txt"
+        sed 's/^/    /' "$RUNNER_TEMP/review.txt" >> "$GITHUB_STEP_SUMMARY"

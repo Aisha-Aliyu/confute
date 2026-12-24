@@ -1,7 +1,7 @@
 import asyncio
 import re
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
 from secrets import token_hex
 
 from confute.agent import Investigation, investigate
@@ -9,9 +9,9 @@ from confute.change import Change, Touched, Use, find_uses, read_change
 from confute.checkout import Checkout
 from confute.errors import ReadableError
 from confute.github import PullRequest
-from confute.proof import Proof, Verdict, prove
+from confute.proof import Proof, Verdict, prove, still_fails
 from confute.sandbox import Sandbox
-from confute.tools import Finding, Tools
+from confute.tools import Claim, Finding, Tools
 
 LONGEST_DESCRIPTION = 5_000
 LONGEST_MAP = 20_000
@@ -24,6 +24,8 @@ class Review:
     findings: list[Finding]
     verdicts: list[Verdict]  # one for each claim the agent tried to prove
     investigation: Investigation
+    known: list[Claim] = field(default_factory=list)  # from before, and still there
+    fixed: list[Claim] = field(default_factory=list)  # from before, and gone
 
 
 def review(
@@ -32,6 +34,7 @@ def review(
     model: str,
     budget: float,
     tell: Callable[[str], None],
+    earlier: Iterable[Claim] = (),
 ) -> Review:
     change = read_change(code)
     before, after = Sandbox(code.before), Sandbox(code.after)
@@ -39,16 +42,25 @@ def review(
     def run(test: str, prediction: str) -> Proof:
         return prove(test, prediction, before.run, after.run)
 
+    known: list[Claim] = []
+    fixed: list[Claim] = []
+    for claim in earlier:
+        tell(f"testing again: {claim.claim}")
+        fails = still_fails(claim.test, claim.prediction, after.run)
+        if fails is not None:
+            (known if fails else fixed).append(claim)
+
     tools = Tools(code, run, tell)
-    text = brief(pull, change, find_uses(code.after, change.touched), code.diff())
+    uses = find_uses(code.after, change.touched)
+    text = brief(pull, change, uses, code.diff(), known)
     try:
         investigation = asyncio.run(investigate(text, tools, model, budget))
     except ReadableError as error:
-        if not tools.verdicts:
+        if not (tools.verdicts or known or fixed):
             raise
-        # What was proven before the failure is still true.
+        # What the tests said before the failure is still true.
         investigation = Investigation(stopped=str(error))
-    return Review(tools.findings, tools.verdicts, investigation)
+    return Review(tools.findings, tools.verdicts, investigation, known, fixed)
 
 
 def brief(
@@ -56,6 +68,7 @@ def brief(
     change: Change,
     uses: dict[Touched, list[Use]],
     diff: str,
+    known: Sequence[Claim] = (),
 ) -> str:
     """What the agent gets to see first."""
     touched = "\n".join(
@@ -67,6 +80,7 @@ def brief(
         "title": pull.title,
         "description": _cut(pull.description or "", LONGEST_DESCRIPTION),
         "changed": _cut(touched, LONGEST_MAP),
+        "known": "\n".join(f"{bug.path}:{bug.line} {bug.claim}" for bug in known),
         "diff": _cut(_code_first(diff), LONGEST_DIFF),
     }
     text = "\n\n".join(

@@ -3,9 +3,20 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from fake_github import FILES, FILES_PATH, PULL, PULL_PATH, FakeGitHub
+from fake_github import (
+    COMMENT_PATH,
+    COMMENTS_PATH,
+    FILES,
+    FILES_PATH,
+    OUR_COMMENT,
+    PULL,
+    PULL_PATH,
+    REVIEWS_PATH,
+    FakeGitHub,
+    comment,
+)
 
-from confute.github import GitHub, GitHubError
+from confute.github import GitHub, GitHubError, NewComment
 from confute.pull_request import PullRequestRef
 
 REF = PullRequestRef("amina", "shop", 7)
@@ -58,6 +69,43 @@ def test_reads_every_page_of_files() -> None:
     assert paths == ["shop/totals.py", "tests/test_totals.py"]
 
 
+def test_knows_which_lines_github_shows() -> None:
+    with GitHub(transport=FakeGitHub()) as github:
+        changed, added = github.changed_files(REF)
+
+    assert list(changed.lines()) == [3, 4, 5, 6, 7, 8, 9, 10, 41]
+    assert list(added.lines()) == []  # GitHub sent no patch
+
+
+def test_reads_comments_even_if_their_author_is_gone() -> None:
+    answer = [comment("amina", "Nice."), {"id": 3, "user": None, "body": "Bye."}]
+    fake = FakeGitHub({COMMENTS_PATH: httpx.Response(200, json=answer)})
+
+    with GitHub(transport=fake) as github:
+        found = [(one.id, one.author, one.body) for one in github.comments(REF)]
+
+    assert found == [(OUR_COMMENT, "amina", "Nice."), (3, "", "Bye.")]
+
+
+def test_posts_everything_in_one_review() -> None:
+    fake = FakeGitHub()
+    line: NewComment = {"path": "shop/totals.py", "line": 4, "body": "Look."}
+
+    with GitHub("secret", transport=fake) as github:
+        assert github.login() == "github-actions[bot]"
+        github.post_review(REF, "b" * 40, "Two things.", [line, line])
+        github.edit_comment(REF, OUR_COMMENT, "Better.")
+
+    (review,) = fake.sent("POST", REVIEWS_PATH)
+    assert review == {
+        "commit_id": "b" * 40,
+        "event": "COMMENT",
+        "body": "Two things.",
+        "comments": [{"side": "RIGHT", **line}] * 2,
+    }
+    assert fake.sent("PATCH", COMMENT_PATH) == [{"body": "Better."}]
+
+
 def test_follows_a_renamed_repository() -> None:
     fake = FakeGitHub(
         {
@@ -92,6 +140,7 @@ def test_sends_the_token_only_when_there_is_one() -> None:
         (httpx.Response(404), "no such pull request, or it is private"),
         (httpx.Response(502), "HTTP 502"),
         (httpx.Response(403), "HTTP 403"),
+        (httpx.Response(422, json={"message": "Line 3 is odd"}), "422. Line 3 is odd"),
         (httpx.Response(403, headers=NO_REQUESTS_LEFT), "used up until 13:05 UTC"),
         (httpx.Response(403, headers={"X-RateLimit-Remaining": "0"}), "HTTP 403"),
         (httpx.Response(404, headers=NO_REQUESTS_LEFT), "no such pull request"),

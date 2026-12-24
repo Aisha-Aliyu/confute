@@ -52,6 +52,37 @@ The agent reads the change and the code around it, writes a test for whatever lo
 
 This needs a key for Claude. [.env.example](.env.example) lists the two kinds. The change and the files that the agent opens are sent to Claude, so check that you may do that before you review private code.
 
+### Use it on your pull requests
+
+Save a key as a [secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) named `ANTHROPIC_API_KEY`, and add this file as `.github/workflows/confute.yml`:
+
+```yaml
+name: Confute
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# A new push stops the review of the one before.
+concurrency:
+  group: confute-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: Aisha-Aliyu/confute@main
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+Confute comments on the line of each bug it proved and adds the test. If it proves nothing, it stays silent. After your next push it runs those tests again, so a bug that is still there isn't reported twice, and one that is gone gets marked as fixed.
+
+Pull requests from forks are skipped, because GitHub gives them no key. [action.yml](action.yml) has the other options. There is no release yet, so `main` is the newest code.
+
 ### Map a change
 
 ```shell

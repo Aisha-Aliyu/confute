@@ -77,6 +77,12 @@ def prove(
     return Proof(Verdict.PROVEN, reason, new, old)
 
 
+def still_fails(test: str, prediction: str, run: Callable[[str], Run]) -> bool | None:
+    """Whether a bug that was proven before is still there. None if nobody can tell."""
+    now = _sort(run(test), check_prediction(prediction))
+    return now == "as predicted" if now in ("as predicted", "passed") else None
+
+
 def _sort(run: Run, prediction: str) -> Result:
     if run.tests > 1 or (run.tests == 0 and not run.error):
         return "not one test"

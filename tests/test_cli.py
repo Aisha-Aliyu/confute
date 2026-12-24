@@ -6,11 +6,26 @@ from typing import Any
 import httpx
 import pytest
 from conftest import Origin, needs_docker
-from fake_github import PULL, PULL_PATH, FakeGitHub, compare_path
-from fake_model import FakeModel, say, use
+from fake_github import (
+    COMMENT_PATH,
+    COMMENTS_PATH,
+    FILES,
+    FILES_PATH,
+    PULL,
+    PULL_PATH,
+    REVIEWS_PATH,
+    FakeGitHub,
+    comment,
+    compare_path,
+)
+from fake_model import Block, FakeModel, say, use
+from test_report import FINDING
 
+from confute.agent import Investigation
 from confute.checkout import CheckoutError
 from confute.cli import main
+from confute.proof import Verdict
+from confute.review import Review
 from confute.sandbox import SandboxError
 
 
@@ -219,16 +234,17 @@ def test_prove_checks_its_arguments_first(
 
 
 @needs_docker
-def test_review_finds_a_bug_and_proves_it(
+def test_review_reports_a_bug_once_and_says_when_it_is_fixed(
     origin: Origin,
     signed_out: None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    start = origin.commit({"shop.py": "def total(prices):\n    return sum(prices)\n"})
-    head = origin.commit(
-        {"shop.py": 'def total(prices):\n    """Add up."""\n    return prices[0]\n'}
-    )
+    good = "def total(prices):\n    return sum(prices)\n"
+    bad = 'def total(prices):\n    """Add up."""\n    return prices[0]\n'
+    start = origin.commit({"shop.py": good})
+    broken = origin.commit({"shop.py": bad})
+    repaired = origin.commit({"shop.py": f"{good}\n"})
     claim = {
         "claim": "Only the first price is counted.",
         "path": "shop.py",
@@ -240,23 +256,55 @@ def test_review_finds_a_bug_and_proves_it(
         "prediction": "assert 90 == 100",
     }
 
-    with FakeModel([use("prove", **claim), say("Done.")]) as model:
-        Thread(target=model.serve_forever, daemon=True).start()
-        monkeypatch.setenv("ANTHROPIC_BASE_URL", model.url)
-        done = main(["review", "amina/shop#7"], pull_request(start, start, head))
-        model.shutdown()
+    def review(head: str, *script: Block, before: str = "") -> tuple[str, FakeGitHub]:
+        github = pull_request(start, start, head)
+        shown = {"filename": "shop.py", "patch": "@@ -1,2 +1,3 @@"}
+        github.answers[FILES_PATH] = httpx.Response(200, json=[FILES[0] | shown])
+        if before:
+            comments = [comment("github-actions[bot]", before)]
+            github.answers[COMMENTS_PATH] = httpx.Response(200, json=comments)
+        with FakeModel(script) as model:
+            Thread(target=model.serve_forever, daemon=True).start()
+            monkeypatch.setenv("ANTHROPIC_BASE_URL", model.url)
+            assert main(["review", "amina/shop#7", "--comment"], github) == 0
+            model.shutdown()
+        return capsys.readouterr().out, github
 
-    assert done == 0
-    printed = capsys.readouterr()
-    assert printed.out.splitlines()[:5] == [
+    printed, github = review(broken, use("prove", **claim), say("Done."))
+    assert printed.splitlines()[:5] == [
         "amina/shop#7: Round totals to whole kobo",
         "",
         "1. shop.py:3",
         "   Only the first price is counted.",
         "",
     ]
-    assert "Claims tested: 1 proven." in printed.out
-    assert "testing: Only the first price is counted." in printed.err
+    assert "Claims tested: 1 proven." in printed
+    ((report,),) = (sent["comments"] for sent in github.sent("POST", REVIEWS_PATH))
+    assert (report["path"], report["line"]) == ("shop.py", 3)
+
+    printed, github = review(broken, say("Done."), before=report["body"])
+    assert "Still there: shop.py:3 Only the first price is counted." in printed
+    assert github.sent("POST", REVIEWS_PATH) == []
+
+    printed, github = review(repaired, say("Done."), before=report["body"])
+    assert "Fixed: shop.py:3 Only the first price is counted." in printed
+    ((text,),) = (sent.values() for sent in github.sent("PATCH", COMMENT_PATH))
+    assert text.startswith(f"Fixed in {repaired}")
+
+
+def test_review_posts_nothing_unless_it_is_asked_to(
+    origin: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit = origin.commit({"shop.py": ""})
+    github = pull_request(commit, commit, commit)
+    result = Review([FINDING], [Verdict.PROVEN], Investigation())
+    monkeypatch.setattr("confute.review.review", lambda *arguments: result)
+
+    assert main(["review", "amina/shop#7"], github) == 0
+    assert {request.method for request in github.requests} == {"GET"}
+
+    assert main(["review", "amina/shop#7", "--comment"], github) == 0
+    assert len(github.sent("POST", REVIEWS_PATH)) == 1
 
 
 @pytest.mark.parametrize("budget", ["0", "-1", "1000", "nan", "much"])
