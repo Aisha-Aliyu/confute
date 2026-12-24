@@ -14,6 +14,10 @@ def report(review: Review) -> Iterator[str]:
             yield ""
         yield from _finding(number, finding)
     yield ""
+    for claim in review.known:
+        yield f"Still there: {claim.path}:{claim.line} {claim.claim}"
+    for claim in review.fixed:
+        yield f"Fixed: {claim.path}:{claim.line} {claim.claim}"
     yield _summary(review)
     if review.investigation.stopped:
         yield f"This review is partial. {review.investigation.stopped}"
@@ -22,7 +26,7 @@ def report(review: Review) -> Iterator[str]:
 def _finding(number: int, finding: Finding) -> Iterator[str]:
     claim = finding.claim
     yield f"{number}. {claim.path}:{claim.line}"
-    yield f"   {' '.join(claim.claim.split())}"
+    yield f"   {claim.claim}"
     yield ""
     yield f"   {claim.rule_path}:{claim.rule_line} says: {finding.rule}"
     yield f"   {finding.proof.reason}"

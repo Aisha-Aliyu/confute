@@ -128,6 +128,17 @@ def test_a_proven_claim_is_kept_with_the_words_of_the_rule(code: Checkout) -> No
     assert desk.verdicts == [Verdict.PROVEN]
 
 
+def test_a_finding_is_ready_to_be_shown(code: Checkout) -> None:
+    (code.after / "long.py").write_text("x" * 5_000)
+    desk = tools(code)
+
+    desk.prove(claim(path="./docs/../shop.py", rule_path="./long.py", rule_line=1))
+
+    (finding,) = desk.findings
+    assert (finding.claim.path, finding.claim.rule_path) == ("shop.py", "long.py")
+    assert len(finding.rule) == 300
+
+
 @pytest.mark.parametrize("verdict", [v for v in Verdict if v is not Verdict.PROVEN])
 def test_anything_less_than_proven_is_dropped(code: Checkout, verdict: Verdict) -> None:
     desk = tools(code, verdict)

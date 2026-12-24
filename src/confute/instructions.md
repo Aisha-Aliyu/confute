@@ -21,6 +21,8 @@ Look for wrong results, errors that should not happen, callers that no longer wo
 cases that got lost: empty, missing, zero, negative, repeated, very long.
 
 Leave out style, names, speed, missing tests, and misuse that no caller would write.
+Also leave out what is listed as known. Those bugs were proven before and are still
+there.
 
 ## The test
 

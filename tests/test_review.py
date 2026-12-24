@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 import fake_github
 import pytest
@@ -12,8 +13,8 @@ from confute.github import PullRequest
 from confute.proof import Verdict
 from confute.pull_request import PullRequestRef
 from confute.review import LONGEST_DIFF, Review, brief, review
-from confute.sandbox import SandboxError
-from confute.tools import Tools
+from confute.sandbox import Run, SandboxError
+from confute.tools import Claim, Tools
 
 TOTAL = Touched("shop.py", 3, "total", "changed")
 PULL = PullRequest.model_validate(fake_github.PULL)
@@ -30,7 +31,7 @@ def test_tells_what_changed_and_who_uses_it() -> None:
 
     told = parts(brief(PULL, Change([TOTAL], []), {TOTAL: uses}, "diff --git a b"))
 
-    assert list(told) == ["title", "description", "changed", "diff"]
+    assert list(told) == ["title", "description", "changed", "known", "diff"]
     assert told["title"] == "Round totals to whole kobo"
     lines = told["changed"].splitlines()
     assert lines[:2] == ["changed total at shop.py:3", "  used at web.py:1 page"]
@@ -112,3 +113,53 @@ def test_a_failure_before_any_test_is_a_failure(
 ) -> None:
     with pytest.raises(AgentError, match="It died"):
         review_that_breaks_off(origin, monkeypatch, AgentError("It died."), [])
+
+
+class QuickSandbox:
+    """Knows the result of each test, so there is nothing to run."""
+
+    def __init__(self, code: Path) -> None:
+        self.is_new = code.name == "after"
+
+    def run(self, test: str) -> Run:
+        if not self.is_new or test == "fixed":
+            return Run(outcome="passed")
+        if test == "unclear":
+            return Run(outcome="skipped")
+        return Run(outcome="failed", error="assert 90 == 100")
+
+
+def test_starts_with_the_bugs_from_before(
+    origin: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[str] = []
+
+    async def listen(
+        brief: str, tools: Tools, model: str, budget: float
+    ) -> Investigation:
+        told.append(brief)
+        return Investigation()
+
+    monkeypatch.setattr("confute.review.investigate", listen)
+    monkeypatch.setattr("confute.review.Sandbox", QuickSandbox)
+    known, fixed, unclear = (
+        Claim(
+            claim=f"This one is {state}.",
+            path="shop.py",
+            line=3,
+            rule_path="shop.py",
+            rule_line=2,
+            test=state,
+            prediction="assert 90 == 100",
+        )
+        for state in ("known", "fixed", "unclear")
+    )
+    commit = origin.commit({"shop.py": ""})
+
+    with check_out(PullRequestRef("amina", "shop", 7), commit, commit) as code:
+        result = review(
+            PULL, code, "m", 1.0, lambda text: None, [known, fixed, unclear]
+        )
+
+    assert (result.known, result.fixed) == ([known], [fixed])
+    assert parts(told[0])["known"] == "shop.py:3 This one is known."

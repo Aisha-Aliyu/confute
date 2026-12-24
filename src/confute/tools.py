@@ -2,9 +2,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from confute.checkout import Checkout
 from confute.proof import Proof, Verdict
@@ -46,7 +46,7 @@ class Claim(BaseModel, frozen=True):
     reaches the author.
     """
 
-    claim: str = Field(
+    claim: Annotated[str, AfterValidator(lambda text: " ".join(text.split()))] = Field(
         description="What goes wrong and when, in one or two plain sentences.",
         min_length=1,
         max_length=600,
@@ -58,7 +58,10 @@ class Claim(BaseModel, frozen=True):
         " A docstring, a comment, documentation, a type or an existing test"
     )
     rule_line: int = Field(description="The line in that file that says it", ge=1)
-    test: str = Field(description="A Python file with one pytest function")
+    # The limit keeps a finding small enough for one comment on GitHub.
+    test: str = Field(
+        description="A Python file with one pytest function", max_length=8_000
+    )
     prediction: str = Field(
         description="Part of the error that the test shows on the new code,"
         ' like "assert 90 == 100" or "KeyError: \'price\'"'
@@ -109,6 +112,11 @@ class Tools:
     def prove(self, claim: Claim) -> str:
         self._line(claim.path, claim.line)
         rule = self._line(claim.rule_path, claim.rule_line)
+        names = {
+            "path": self._name(claim.path),
+            "rule_path": self._name(claim.rule_path),
+        }
+        claim = claim.model_copy(update=names)
         self._tell(f"testing: {claim.claim}")
         try:
             proof = self._prove(claim.test, claim.prediction)
@@ -131,11 +139,16 @@ class Tools:
                 if text in line:
                     yield f"{path.as_posix()}:{number}: {line.strip()[:WIDEST]}"
 
+    def _name(self, path: str) -> str:
+        """The path as GitHub writes it, so "shop.py" for "./shop.py"."""
+        folder = self._folders["new"]
+        return (folder / path).resolve().relative_to(folder).as_posix()
+
     def _line(self, path: str, number: int) -> str:
         line = "".join(self._lines(path, "new")[number - 1 : number]).strip()
         if not line:
             raise ToolError(f"There is nothing at {path}:{number} in the new code.")
-        return line
+        return line[:WIDEST]
 
     def _lines(self, path: str, version: Literal["new", "old"]) -> list[str]:
         folder = self._folders[version]

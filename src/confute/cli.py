@@ -82,6 +82,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="DOLLARS",
         help="stop when the model has cost this much (%(default)s)",
     )
+    review.add_argument(
+        "--comment",
+        action="store_true",
+        help="also post what it proves on the pull request",
+    )
     return parser
 
 
@@ -191,16 +196,20 @@ def _prove(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
 
 def _review(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
     # Loading the agent takes half a second that the other commands can do without.
+    from confute.comments import earlier_claims, publish
     from confute.report import report
     from confute.review import review
 
     ref = arguments.pull_request
     pull = github.pull_request(ref)
+    earlier = earlier_claims(github, ref) if arguments.comment else {}
     yield f"{ref}: {pull.title}"
     with _check_out(github, ref, pull) as code:
-        result = review(pull, code, arguments.model, arguments.budget, _tell)
+        result = review(pull, code, arguments.model, arguments.budget, _tell, earlier)
     yield ""
     yield from report(result)
+    if arguments.comment:
+        yield from publish(github, ref, pull, result, earlier)
 
 
 def _tell(text: str) -> None:
