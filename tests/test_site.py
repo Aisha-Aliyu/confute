@@ -1,6 +1,7 @@
 """The website repeats parts of the repository. These tests notice when they differ."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -178,6 +179,7 @@ def summarize(cases: object, results: object) -> tuple[list[dict[str, str]], str
     """Run the function in results.js that decides what the page shows."""
     node = shutil.which("node")
     if not node:
+        assert "CI" not in os.environ, "GitHub should have Node.js"
         pytest.skip("Node.js is not installed")
     script = """
         const { summarize } = await import(process.argv[1]);
