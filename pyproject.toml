@@ -17,6 +17,7 @@ dependencies = [
 confute = "confute.cli:main"
 
 [project.urls]
+Homepage = "https://confute.vercel.app"
 Repository = "https://github.com/Aisha-Aliyu/confute"
 
 [dependency-groups]

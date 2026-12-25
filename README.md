@@ -6,9 +6,13 @@ When it suspects a bug, it writes a small pytest test and runs it against your c
 
 To confute something is to prove it wrong with evidence.
 
+Website, with a real review to read: [confute.vercel.app](https://confute.vercel.app)
+
+![Confute on a laptop and a phone: its test passes on the old code and fails on the new code](docs/screenshots/banner.png)
+
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It has proven its first real bug, and I'm measuring now how many it finds. The [roadmap](docs/roadmap.md) shows what comes next.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It has proven its first real bug, and I'm measuring now how many it finds. The [results](https://confute.vercel.app/results) grow every night. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Try it
 

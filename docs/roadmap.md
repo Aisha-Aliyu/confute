@@ -8,5 +8,5 @@ Each step ends with something you can run.
 - [x] Investigate. The agent reads the change, makes a claim, writes the test and gets its verdict. First complete review in the terminal.
 - [ ] Comment. Post proven findings on the right lines, once, from a GitHub Action.
 - [ ] Measure. A benchmark of real pull requests, some of which broke something. Publish how many of these bugs Confute finds, what it reports besides them, and how long it takes.
-- [ ] Show it. A website with real reports to read.
+- [x] Show it. [A website](https://confute.vercel.app) with a real review to read, and the results of the benchmark as they come in.
 - [ ] Launch. Security review, fixes, and version 1.0.0 on the GitHub Marketplace and PyPI.
