@@ -47,7 +47,10 @@ runs:
           echo "::notice title=Not reviewed::Confute got no key for a model. GitHub never gives one to pull requests from forks or from Dependabot."
           exit
         fi
-        pipx run uv==0.13.17 sync --project "$GITHUB_ACTION_PATH" --locked --no-dev
+        # The step starts in the folder of the workflow, where a pull request may be
+        # checked out. Python could load a file of it from there, such as pip.py.
+        cd "$GITHUB_ACTION_PATH"
+        pipx run uv==0.13.17 sync --locked --no-dev
 
         options=()
         if [ -n "$MODEL" ]; then options+=(--model "$MODEL"); fi
@@ -56,5 +59,5 @@ runs:
         # The runner obeys printed lines like "::notice::". Some of what follows was
         # written by a stranger, so switch that off for this step.
         echo "::stop-commands::$(openssl rand -hex 16)"
-        "$GITHUB_ACTION_PATH/.venv/bin/confute" review "$PULL_REQUEST" "${options[@]}" | tee "$RUNNER_TEMP/review.txt"
+        .venv/bin/confute review "$PULL_REQUEST" "${options[@]}" | tee "$RUNNER_TEMP/review.txt"
         sed 's/^/    /' "$RUNNER_TEMP/review.txt" >> "$GITHUB_STEP_SUMMARY"

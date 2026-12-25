@@ -10,7 +10,7 @@ on:
 concurrency: benchmark
 
 permissions:
-  contents: write # for the branch that keeps the results
+  contents: read
 
 jobs:
   measure:
@@ -40,17 +40,41 @@ jobs:
           # look like its own commands.
           echo "::stop-commands::$(openssl rand -hex 16)"
           .venv/bin/python benchmark/measure.py results.json --model "$MODEL" >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the results
+      - name: Hand over the results
+        id: results
         if: always() && steps.earlier.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results
+          path: results.json
+          if-no-files-found: ignore
+          retention-days: 1
+    outputs:
+      results: ${{ steps.results.outputs.artifact-id }}
+
+  # A job of its own, because the one above runs the code of strangers. That one can
+  # only read this repository.
+  publish:
+    name: Publish
+    needs: measure
+    if: always() && needs.measure.outputs.results
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # for the branch that keeps the results
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: results
+      - name: Keep the results
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          [ -f results.json ] || exit 0
-          git switch --quiet --orphan benchmark-results
           # Vercel hosts the website, and would put this branch online as well.
           echo '{ "git": { "deploymentEnabled": false } }' > vercel.json
-          git add results.json vercel.json
+          git init --quiet --initial-branch=benchmark-results
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results.json vercel.json
           git commit --quiet --message "Results of $(date --utc +%F)"
           git push --quiet --force "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results
