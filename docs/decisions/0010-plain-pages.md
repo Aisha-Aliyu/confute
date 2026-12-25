@@ -25,4 +25,4 @@ Vercel hosts the pages, because GitHub Pages can't send security headers. `verce
 - The top and the bottom of the page are written down seven times. A test checks that they are all the same.
 - The results need JavaScript, and GitHub has to answer. If one of them is missing, the page says so and links to the file.
 - Other parts are copies too: the example, the workflow file and the list of pull requests. Tests compare them with the README and the benchmark.
-- The address of the website is in every page. If I get a domain, I have to replace it everywhere.
+- The address of the website is in every page, so a new address has to go into every page too.
