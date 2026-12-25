@@ -1,13 +1,10 @@
-name: Benchmark
+name: Trial
 
 on:
-  workflow_dispatch:
-  schedule:
-    # Every night, soon after OpenRouter starts to count the free requests again.
-    # Pull requests that already have a result are skipped.
-    - cron: "17 0 * * *"
+  push:
+    branches: [measure-trial]
 
-concurrency: benchmark
+concurrency: trial
 
 permissions:
   contents: read
@@ -30,17 +27,10 @@ jobs:
           echo "commit=${branch%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
           git fetch --depth=1 origin benchmark-results
           git show FETCH_HEAD:results.json > results.json
-      - name: Review the next pull requests
-        env:
-          ANTHROPIC_BASE_URL: https://openrouter.ai/api
-          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
-          GITHUB_TOKEN: ${{ github.token }}
-          MODEL: nvidia/nemotron-3.5-super-vl:free
+      - name: Stop halfway
         run: |
-          # An error message can come from outside, and this machine obeys lines that
-          # look like its own commands.
-          echo "::stop-commands::$(openssl rand -hex 16)"
-          .venv/bin/python benchmark/measure.py results.json --model "$MODEL" >> "$GITHUB_STEP_SUMMARY"
+          echo '[{"trial": true}]' > results.json
+          exit 1
       - name: Hand over the results
         id: results
         if: always() && steps.earlier.outcome == 'success'
@@ -81,5 +71,20 @@ jobs:
           git add results.json vercel.json
           git commit --quiet --message "Results of $(date --utc +%F)"
           # Only if nothing newer was stored since, as when an old run is started again.
-          git push --quiet --force-with-lease="benchmark-results:$EARLIER" \
-            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results
+          said=$(git push --dry-run --force-with-lease="benchmark-results:$EARLIER" \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results 2>&1 | tail -1)
+          old=$(git push --dry-run --force-with-lease="benchmark-results:1111111111111111111111111111111111111111" \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results 2>&1 | grep reject || true)
+          echo "::notice title=publish::after $EARLIER: $said / with an old one: $old"
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install uv==0.13.17
+      - run: |
+          uv run pytest -q > "$RUNNER_TEMP/out.txt" 2>&1 || true
+          echo "::notice title=tests::$(tail -3 "$RUNNER_TEMP/out.txt" | tr '\n' ' ')"
