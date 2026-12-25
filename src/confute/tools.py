@@ -98,7 +98,7 @@ class Tools:
         first = wanted.first_line
         last = min(wanted.last_line or len(lines), len(lines), first + MOST_LINES - 1)
         shown = [
-            f"{number:>5}  {lines[number - 1][:WIDEST]}"
+            f"{number:>5}  {_cut(lines[number - 1])}"
             for number in range(first, last + 1)
         ]
         return "\n".join([*shown, f"({wanted.path} has {len(lines)} lines)"])
@@ -140,7 +140,7 @@ class Tools:
                 continue
             for number, line in enumerate(_read(file).splitlines(), 1):
                 if text in line:
-                    yield f"{path.as_posix()}:{number}: {line.strip()[:WIDEST]}"
+                    yield f"{path.as_posix()}:{number}: {_cut(line.strip())}"
 
     def _name(self, path: str) -> str:
         """The path as GitHub writes it, so "shop.py" for "./shop.py"."""
@@ -150,7 +150,7 @@ class Tools:
         line = "".join(self._lines(path, "new")[number - 1 : number]).strip()
         if not line:
             raise ToolError(f"There is nothing at {path}:{number} in the new code.")
-        return line[:WIDEST]
+        return _cut(line)
 
     def _lines(self, path: str, version: Literal["new", "old"]) -> list[str]:
         file = self._file(path, version)
@@ -167,6 +167,10 @@ class Tools:
 def _read(file: Path) -> str:
     with file.open("rb") as opened:
         return opened.read(LONGEST_FILE).decode(errors="replace")
+
+
+def _cut(line: str) -> str:
+    return line if len(line) <= WIDEST else f"{line[: WIDEST - 3]}..."
 
 
 def _describe(run: Run) -> str:

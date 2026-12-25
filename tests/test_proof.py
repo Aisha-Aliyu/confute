@@ -114,6 +114,30 @@ def test_a_prediction_can_be_that_an_import_breaks() -> None:
     assert proof.verdict is Verdict.PROVEN
 
 
+@pytest.mark.parametrize(
+    ("with_import", "verdict"),
+    [(PASSES, Verdict.PROVEN), (MISSING, Verdict.INCONCLUSIVE)],
+)
+def test_a_module_that_was_never_there_is_no_bug(
+    with_import: Run, verdict: Verdict
+) -> None:
+    lost = Run(
+        outcome="failed", error="ModuleNotFoundError: No module named 'shop.tax'"
+    )
+    before = {"TEST": PASSES, "TEST\nimport shop.tax\n": with_import}.__getitem__
+
+    assert prove("TEST", "No module named", before, lambda _: lost).verdict is verdict
+
+
+def test_a_message_about_a_module_is_like_any_other() -> None:
+    says = Run(outcome="failed", error="AssertionError: No module named 'shop.tax'")
+    before = {"TEST": PASSES}.__getitem__
+
+    proof = prove("TEST", "No module named", before, lambda _: says)
+
+    assert proof.verdict is Verdict.PROVEN
+
+
 @pytest.mark.parametrize("text", ["", " ", "assert", "AssertionError", "Error: "])
 def test_refuses_a_prediction_that_fits_any_failure(text: str) -> None:
     with pytest.raises(ValueError, match="Predict the wrong result"):

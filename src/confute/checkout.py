@@ -22,6 +22,8 @@ _NETWORK = (
     "GIT_SSH",
     "GIT_SSL_",
 )
+# Git gets the token in another way, and has no use for the key of a model.
+_NOT_FOR_GIT = ("ANTHROPIC_", "CLAUDE_", "GIT_", "GITHUB_")
 
 
 class CheckoutError(ReadableError): ...
@@ -63,7 +65,7 @@ def _for_the_network(token: str) -> dict[str, str]:
     environment = {
         name: value
         for name, value in os.environ.items()
-        if name.startswith(_NETWORK) or not name.startswith(("GIT_", "GITHUB_"))
+        if name.startswith(_NETWORK) or not name.startswith(_NOT_FOR_GIT)
     }
     environment["GIT_TERMINAL_PROMPT"] = "0"  # fail instead of asking for a password
     if token:

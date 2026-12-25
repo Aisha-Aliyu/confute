@@ -18,6 +18,14 @@ needs_docker = pytest.mark.skipif(
     not os.environ.get("CI") and not _docker_runs(), reason="Docker is not running"
 )
 
+# What only Confute itself and its agent need.
+SECRETS = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "GITHUB_TOKEN",
+)
+
 
 class Origin:
     """A repository on disk that plays the part of github.com/amina/shop."""

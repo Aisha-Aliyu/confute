@@ -161,6 +161,7 @@ def test_a_finding_is_ready_to_be_shown(code: Checkout) -> None:
     (finding,) = desk.findings
     assert (finding.claim.path, finding.claim.rule_path) == ("shop.py", "long.py")
     assert len(finding.rule) == 300
+    assert finding.rule.endswith("x...")
 
 
 @pytest.mark.parametrize("verdict", [v for v in Verdict if v is not Verdict.PROVEN])

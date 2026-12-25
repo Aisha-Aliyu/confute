@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -6,6 +7,8 @@ from typing import Literal
 from confute.sandbox import Outcome, Run
 
 RUNS = 3
+
+_NOT_THERE = re.compile(r"ModuleNotFoundError: No module named '([\w.]+)'")
 
 type Result = Outcome | Literal["as predicted", "not one test"]
 
@@ -64,6 +67,13 @@ def prove(
         broken = was == "as predicted"
         verdict = Verdict.ALREADY_BROKEN if broken else Verdict.INCONCLUSIVE
         return Proof(verdict, f"On the old code {_WORDS[was]}.", new, old)
+
+    # A module may be missing because Confute did not install it. That is only a bug if
+    # the same test can import it from the old code, because then the change lost it.
+    module = _NOT_THERE.match(new.error)
+    if module and before(f"{test}\nimport {module[1]}\n").outcome != "passed":
+        reason = f"The new code needs {module[1]}, and Confute did not install that."
+        return Proof(Verdict.INCONCLUSIVE, reason, new, old)
 
     for _ in range(RUNS - 1):
         again = _sort(after(test), prediction), _sort(before(test), prediction)
