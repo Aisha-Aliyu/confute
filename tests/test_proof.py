@@ -114,6 +114,21 @@ def test_a_prediction_can_be_that_an_import_breaks() -> None:
     assert proof.verdict is Verdict.PROVEN
 
 
+@pytest.mark.parametrize(
+    ("old_import", "verdict"),
+    [(PASSES, Verdict.PROVEN), (MISSING, Verdict.INCONCLUSIVE)],
+)
+def test_a_package_that_is_not_installed_is_no_bug(
+    old_import: Run, verdict: Verdict
+) -> None:
+    lost = Run(outcome="failed", error="ModuleNotFoundError: No module named 'shelf.a'")
+
+    def before(test: str) -> Run:
+        return old_import if "import shelf" in test else PASSES
+
+    assert prove("", "No module named", before, lambda _: lost).verdict is verdict
+
+
 @pytest.mark.parametrize("text", ["", " ", "assert", "AssertionError", "Error: "])
 def test_refuses_a_prediction_that_fits_any_failure(text: str) -> None:
     with pytest.raises(ValueError, match="Predict the wrong result"):
