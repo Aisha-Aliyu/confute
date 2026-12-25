@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import Origin
+from conftest import SECRETS, Origin
 
 from confute.checkout import CheckoutError, check_out
 from confute.pull_request import PullRequestRef
@@ -120,7 +120,8 @@ def test_only_the_download_gets_the_token(monkeypatch: pytest.MonkeyPatch) -> No
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
     monkeypatch.setattr(subprocess, "run", record)
-    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    for name in SECRETS:
+        monkeypatch.setenv(name, "secret")
     monkeypatch.setenv("GIT_SSL_CAINFO", "company.pem")
     with check_out(REF, "a" * 40, "b" * 40, "secret"):
         pass

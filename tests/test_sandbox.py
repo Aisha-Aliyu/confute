@@ -5,7 +5,7 @@ from time import monotonic, sleep
 from typing import Any
 
 import pytest
-from conftest import needs_docker
+from conftest import SECRETS, needs_docker
 
 from confute import sandbox as sandbox_module
 from confute.sandbox import Sandbox, SandboxError
@@ -309,8 +309,11 @@ def test_installs_what_the_requirements_files_list(tmp_path: Path) -> None:
 
 
 @needs_docker
-def test_refuses_a_package_that_runs_code_to_install_itself(tmp_path: Path) -> None:
-    (tmp_path / "requirements.txt").write_text("docopt==0.6.2\n")
+@pytest.mark.parametrize("exception", ["", "--no-binary docopt"])
+def test_refuses_a_package_that_runs_code_to_install_itself(
+    tmp_path: Path, exception: str
+) -> None:
+    (tmp_path / "requirements.txt").write_text(f"{exception}\ndocopt==0.6.2\n")
 
     with pytest.raises(SandboxError, match=r"docopt.*no usable wheels"):
         Sandbox(tmp_path)
@@ -359,10 +362,11 @@ def test_does_not_wait_for_a_docker_that_hangs(
     assert monotonic() - started < 30
 
 
-def test_docker_never_sees_the_token(
+def test_docker_never_sees_a_token_or_a_key(
     fake_docker: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    for name in SECRETS:
+        monkeypatch.setenv(name, "secret")
 
     Sandbox(fake_docker).run("def test_it(): ...\n")
 

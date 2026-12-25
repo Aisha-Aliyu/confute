@@ -1,7 +1,6 @@
 import os
 import re
 import subprocess
-import tomllib
 from contextlib import suppress
 from pathlib import Path
 from secrets import token_hex
@@ -13,13 +12,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
+from confute.dependencies import read_dependencies
 from confute.errors import ReadableError
 
 SECONDS = 60
 PATIENCE = 30  # seconds on top, for a Docker that hangs
 LONGEST_TEST = 100_000
 LONGEST_ANSWER = 100_000
-LONGEST_LIST = 1_000_000
 
 _CONTAINER = Path(__file__).parent / "container"
 _LOCKED = (
@@ -35,7 +34,8 @@ _LOCKED = (
     "--pids-limit=256",
     "--log-driver=none",  # Docker would otherwise save everything it prints
 )
-
+# Docker has no use for any key, so it never gets to see one.
+_NOT_FOR_DOCKER = ("ANTHROPIC_", "CLAUDE_", "GITHUB_")
 
 # "missing" means that the test asked for something this version does not have.
 type Outcome = Literal["passed", "failed", "missing", "skipped", "crashed", "timed out"]
@@ -91,7 +91,7 @@ class Sandbox:
         try:
             process = subprocess.Popen(  # noqa: S603  (a list, so no shell reads it)
                 command,
-                env=_without_token(),
+                env=_environment(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
             )
@@ -113,7 +113,9 @@ def _build(code: Path) -> str:
     with TemporaryDirectory(prefix="confute-") as folder:
         context = Path(folder, "context")
         copytree(_CONTAINER, context)
-        _copy_lists(code, context / "lists")
+        wanted, limits = read_dependencies(code)
+        (context / "requirements.txt").write_text("\n".join(wanted), "utf-8")
+        (context / "constraints.txt").write_text("\n".join(limits), "utf-8")
         image = Path(folder, "image")
         _docker(
             *("build", "--load", "--label=confute"),
@@ -124,38 +126,12 @@ def _build(code: Path) -> str:
         return image.read_text()
 
 
-def _copy_lists(code: Path, target: Path) -> None:
-    """Copy what the project says it depends on, and none of its code."""
-    target.mkdir()
-    requirements = target / "requirements.txt"
-    requirements.touch()
-    dependencies = _dependencies(code / "pyproject.toml")
-    if dependencies is not None:
-        requirements.write_text("\n".join(dependencies), "utf-8")
-        return
-    # requirements.txt often points at the others.
-    for pattern in ("requirements*.txt", "requirements/*.txt", "constraints*.txt"):
-        for file in filter(Path.is_file, code.glob(pattern)):
-            copy = target / file.relative_to(code)
-            copy.parent.mkdir(exist_ok=True)
-            copy.write_bytes(file.read_bytes())
-
-
-def _dependencies(pyproject: Path) -> list[str] | None:
-    try:
-        with pyproject.open("rb") as file:
-            settings = tomllib.loads(file.read(LONGEST_LIST).decode())
-        return [str(name) for name in settings["project"]["dependencies"]]
-    except OSError, ValueError, KeyError, TypeError, RecursionError:
-        return None
-
-
 def _docker(*arguments: str, seconds: float = 60) -> None:
     command = ["docker", *arguments]
     try:
         done = subprocess.run(  # noqa: S603  (a list, so no shell reads it)
             command,
-            env=_without_token(),
+            env=_environment(),
             capture_output=True,
             errors="replace",
             timeout=seconds,
@@ -170,9 +146,12 @@ def _docker(*arguments: str, seconds: float = 60) -> None:
         raise SandboxError(f"docker {arguments[0]} failed: {_explain(done.stderr)}")
 
 
-def _without_token() -> dict[str, str]:
-    """Docker has no use for the token, so it never gets to see it."""
-    return {name: text for name, text in os.environ.items() if name != "GITHUB_TOKEN"}
+def _environment() -> dict[str, str]:
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(_NOT_FOR_DOCKER)
+    }
 
 
 def _explain(log: str) -> str:
