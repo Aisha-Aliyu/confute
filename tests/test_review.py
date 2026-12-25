@@ -12,7 +12,7 @@ from confute.errors import ReadableError
 from confute.github import PullRequest
 from confute.proof import Verdict
 from confute.pull_request import PullRequestRef
-from confute.review import LONGEST_DIFF, Review, brief, review
+from confute.review import LONGEST_DIFF, brief, review
 from confute.sandbox import Run, SandboxError
 from confute.tools import Claim, Tools
 
@@ -79,47 +79,24 @@ def test_odd_bytes_do_not_reach_the_model() -> None:
     brief(PULL, Change([], []), {}, odd).encode()
 
 
-def review_that_breaks_off(
-    origin: Origin,
-    monkeypatch: pytest.MonkeyPatch,
-    ending: ReadableError | Investigation,
-    verdicts: list[Verdict],
-) -> Review:
+@pytest.mark.parametrize("error", [AgentError("It died."), SandboxError("No Docker.")])
+def test_what_was_tested_survives_a_failure(
+    error: ReadableError, origin: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def break_off(
         brief: str, tools: Tools, model: str, budget: float
     ) -> Investigation:
-        tools.verdicts.extend(verdicts)
-        if isinstance(ending, Investigation):
-            return ending
-        raise ending
+        tools.verdicts.append(Verdict.PROVEN)
+        raise error
 
     monkeypatch.setattr("confute.review.investigate", break_off)
     monkeypatch.setattr("confute.review.Sandbox", lambda code: None)
     commit = origin.commit({"shop.py": ""})
     with check_out(PullRequestRef("amina", "shop", 7), commit, commit) as code:
-        return review(PULL, code, "claude-next", 1.0, lambda text: None)
-
-
-@pytest.mark.parametrize("error", [AgentError("It died."), SandboxError("No Docker.")])
-def test_what_was_tested_survives_a_failure(
-    error: ReadableError, origin: Origin, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    result = review_that_breaks_off(origin, monkeypatch, error, [Verdict.PROVEN])
+        result = review(PULL, code, "claude-next", 1.0, lambda text: None)
 
     assert result.verdicts == [Verdict.PROVEN]
-    assert result.investigation == Investigation(stopped=str(error))
-
-
-@pytest.mark.parametrize(
-    "ending", [AgentError("Too slow."), Investigation(1.1, 9, stopped="Too slow.")]
-)
-def test_a_review_without_a_single_test_has_failed(
-    ending: ReadableError | Investigation,
-    origin: Origin,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with pytest.raises(AgentError, match="Too slow"):
-        review_that_breaks_off(origin, monkeypatch, ending, [])
+    assert result.investigation == Investigation(stopped=str(error), broke=True)
 
 
 class QuickSandbox:

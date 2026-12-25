@@ -1,0 +1,47 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Every night, soon after OpenRouter starts to count the free requests again.
+    # Pull requests that already have a result are skipped.
+    - cron: "17 0 * * *"
+
+concurrency: benchmark
+
+permissions:
+  contents: write # for the branch that keeps the results
+
+jobs:
+  measure:
+    name: Measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run uv==0.13.17 sync --locked --no-dev
+      - name: Get the results so far
+        run: |
+          git fetch --depth=1 origin benchmark-results || exit 0
+          git show FETCH_HEAD:results.json > results.json
+      - name: Review the next pull requests
+        env:
+          ANTHROPIC_BASE_URL: https://openrouter.ai/api
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          MODEL: nvidia/nemotron-3.5-super-vl:free
+        run: .venv/bin/python benchmark/measure.py results.json --model "$MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          [ -f results.json ] || exit 0
+          git switch --quiet --orphan benchmark-results
+          git add results.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Results of $(date --utc +%F)"
+          git push --quiet --force "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results

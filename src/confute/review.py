@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from secrets import token_hex
 
-from confute.agent import AgentError, Investigation, investigate
+from confute.agent import Investigation, investigate
 from confute.change import Change, Touched, Use, find_uses, read_change
 from confute.checkout import Checkout
 from confute.errors import ReadableError
@@ -57,9 +57,7 @@ def review(
         investigation = asyncio.run(investigate(text, tools, model, budget))
     except ReadableError as error:
         # What the tests said before the failure is still true.
-        investigation = Investigation(stopped=str(error))
-    if investigation.stopped and not (tools.verdicts or known or fixed):
-        raise AgentError(investigation.stopped)
+        investigation = Investigation(stopped=str(error), broke=True)
     return Review(tools.findings, tools.verdicts, investigation, known, fixed)
 
 

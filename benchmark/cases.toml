@@ -1,0 +1,53 @@
+# Real pull requests from 2026. Six of them broke something, and the commit in
+# repaired_in repaired it later. Nobody had to touch the lines of the others since.
+# The tests in bugs/ show each bug, for example:
+#
+#     uv run confute prove scrapy/w3lib#291 benchmark/bugs/w3lib-291.py --expect "assert None"
+
+[[case]]
+pull = "pydantic/pydantic-settings#769"
+broke = "A set can't be given on the command line any more."
+repaired_in = "4933f06402ed55e32bcdcefd6c8f59ffe1fefd24"
+
+[[case]]
+pull = "marshmallow-code/marshmallow#2909"
+
+[[case]]
+pull = "jd/tenacity#679"
+broke = "Retrying with wait=None crashes."
+repaired_in = "389aab8b2688f7a1df41c2dd7797eeb18c8baff9"
+
+[[case]]
+pull = "python-poetry/tomlkit#538"
+
+[[case]]
+pull = "scrapy/w3lib#291"
+broke = "The charset is lost when a header came twice."
+repaired_in = "f5f55f345078bf98928b69c4e87a605298fb387c"
+
+[[case]]
+pull = "pydantic/pydantic-settings#912"
+
+[[case]]
+pull = "python-poetry/tomlkit#709"
+broke = "An enum of strings is written with its class name."
+repaired_in = "cb9cb4c4a434463891592479e1c01cabe5d68e06"
+
+[[case]]
+pull = "pypa/packaging#1351"
+
+[[case]]
+pull = "jd/tenacity#677"
+broke = "A function can't be added to a wait strategy any more."
+repaired_in = "389aab8b2688f7a1df41c2dd7797eeb18c8baff9"
+
+[[case]]
+pull = "mahmoud/boltons#453"
+
+[[case]]
+pull = "pypa/packaging#1171"
+broke = "Pickling a requirement forgets whether it allows prereleases."
+repaired_in = "5c163f5382fb6cba408b7c42efb8a03ffa041f4b"
+
+[[case]]
+pull = "jd/tenacity#660"

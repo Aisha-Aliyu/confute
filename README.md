@@ -8,7 +8,7 @@ To confute something is to prove it wrong with evidence.
 
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It runs from start to end, and nobody has measured yet how many bugs it finds. The [roadmap](docs/roadmap.md) shows what comes next.
+Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It has proven its first real bug, and I'm measuring now how many it finds. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Try it
 
@@ -60,7 +60,37 @@ export ANTHROPIC_AUTH_TOKEN=...
 uv run confute review marshmallow-code/marshmallow#2894 --model "nvidia/nemotron-3.5-super-vl:free" --budget 10
 ```
 
-Free models are slower and find less, and Anthropic [doesn't support](https://code.claude.com/docs/en/llm-gateway) this setup. Confute doesn't know what such a model costs, so it counts with a high price. That is why the budget here is 10. [.env.example](.env.example) lists all the keys that Confute takes.
+Free models are slow, and Anthropic [doesn't support](https://code.claude.com/docs/en/llm-gateway) this setup. Confute doesn't know what such a model costs, so it counts with a high price. That is why the budget here is 10. [.env.example](.env.example) lists all the keys that Confute takes.
+
+On 25 December 2026 this command printed the following, after three and a half minutes:
+
+```text
+marshmallow-code/marshmallow#2894: Fix Constant field rejecting None values during load
+
+1. src/marshmallow/fields.py:2068
+   Constructing ``fields.Constant(42, required=True)`` used to succeed but now raises ValueError because ``load_default`` is injected into kwargs before ``super().__init__()`` trips Field's "'load_default' must not be set for required fields." guard.
+
+   src/marshmallow/fields.py:2067 says: def __init__(self, constant: _ContantT, **kwargs: Unpack[_BaseFieldKwargs]):
+   The old code passes the test and the new code fails it.
+   ValueError: 'load_default' must not be set for required fields.
+
+   | from marshmallow import fields
+   |
+   |
+   | def test_constant_field_accepts_required():
+   |     # Constant's signature accepts base field kwargs via
+   |     # ``**kwargs: Unpack[_BaseFieldKwargs]`` (which includes ``required``),
+   |     # so ``Constant(42, required=True)`` must construct without error.
+   |     field = fields.Constant(42, required=True)
+   |     assert field.required is True
+   |     assert field.load_default == 42
+
+Claims tested: 1 proven. Cost: unknown, 82,685 tokens in 9 steps.
+```
+
+The bug was real. The maintainers [repaired it](https://github.com/marshmallow-code/marshmallow/pull/2901) seven weeks after the pull request.
+
+I knew this one while I wrote the instructions for the agent, so it shows that the idea works, and not how often. To find that out, a workflow reviews twelve other pull requests, a few every night. [Decision 9](docs/decisions/0009-measure-with-real-bugs.md) explains how I chose them and what counts as found.
 
 ### Use it on your pull requests
 
