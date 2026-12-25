@@ -18,7 +18,7 @@ Option 3. The three tools are plain Python functions, and they can be tested wit
 
 The agent starts in an empty folder and loads no settings, so no file in the pull request can configure it. Text stays text: a description that mentions `@/etc/passwd` doesn't bring in that file.
 
-If somebody does talk the agent into something, it can waste the budget or keep quiet about a bug. It can't do more than that.
+If somebody does talk the agent into something, it can waste the budget, keep quiet about a bug, or put words of theirs into a claim. It can't do more than that.
 
 ## What it costs
 

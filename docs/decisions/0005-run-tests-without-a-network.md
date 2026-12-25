@@ -14,13 +14,13 @@ To prove a bug, Confute has to run code that a stranger wrote. That code could r
 
 ## Decision
 
-Option 3. The first step gets the list of dependencies and nothing else. The list comes from `pyproject.toml`, or from `requirements.txt` if there is none in there. Only wheels are accepted, because a wheel is unpacked and never run.
+Option 3. The first step gets the list of dependencies and nothing else. The list comes from `pyproject.toml`, or from `requirements.txt` if there is none in there. Only wheels are accepted, because a wheel is unpacked and never run. The list can hold options too, and one of them, `--no-binary`, would let packages run their build scripts after all. So only packages and the addresses of indexes are taken from it.
 
 In the second step the code is mounted read-only. The test runs as a user with no rights, without a network, with 1 GB of memory and 60 seconds. Every run gets a new container, so one test can't leave anything behind for the next. The time limit runs inside the container. It holds even if Confute itself is stopped halfway.
 
 ## What it costs
 
-- A dependency that has no wheel stops the review.
+- A dependency that has no wheel stops the review, and so does a folder like `-e .`.
 - The project itself is never installed, so code that only exists after a build is missing. Out of forty well-known projects, 33 could be imported in December 2026. Four of the others generate a version file when they are built.
 - Tests run on Python 3.14, whatever version the project uses.
 - pytest and the packages it needs are loaded before the test starts, so Confute can't review those.

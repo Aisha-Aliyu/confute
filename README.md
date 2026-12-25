@@ -172,6 +172,7 @@ The same checks run on every pull request, and `main` only accepts pull requests
 - [Product](docs/product.md): the problem, who it is for, what version 1 does and leaves out
 - [Architecture](docs/architecture.md): how a review runs, what is trusted, what happens when something fails
 - [Decisions](docs/decisions): the choices that shaped it, with the options that lost
+- [Security review](docs/security-review.md): who might attack Confute, what stops them, and what is still open
 - [Security policy](SECURITY.md): how to report a vulnerability
 
 ## License
