@@ -115,18 +115,27 @@ def test_a_prediction_can_be_that_an_import_breaks() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old_import", "verdict"),
+    ("with_import", "verdict"),
     [(PASSES, Verdict.PROVEN), (MISSING, Verdict.INCONCLUSIVE)],
 )
-def test_a_package_that_is_not_installed_is_no_bug(
-    old_import: Run, verdict: Verdict
+def test_a_module_that_was_never_there_is_no_bug(
+    with_import: Run, verdict: Verdict
 ) -> None:
-    lost = Run(outcome="failed", error="ModuleNotFoundError: No module named 'shelf.a'")
+    lost = Run(
+        outcome="failed", error="ModuleNotFoundError: No module named 'shop.tax'"
+    )
+    before = {"TEST": PASSES, "TEST\nimport shop.tax\n": with_import}.__getitem__
 
-    def before(test: str) -> Run:
-        return old_import if "import shelf" in test else PASSES
+    assert prove("TEST", "No module named", before, lambda _: lost).verdict is verdict
 
-    assert prove("", "No module named", before, lambda _: lost).verdict is verdict
+
+def test_a_message_about_a_module_is_like_any_other() -> None:
+    says = Run(outcome="failed", error="AssertionError: No module named 'shop.tax'")
+    before = {"TEST": PASSES}.__getitem__
+
+    proof = prove("TEST", "No module named", before, lambda _: says)
+
+    assert proof.verdict is Verdict.PROVEN
 
 
 @pytest.mark.parametrize("text", ["", " ", "assert", "AssertionError", "Error: "])

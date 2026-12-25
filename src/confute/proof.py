@@ -8,7 +8,7 @@ from confute.sandbox import Outcome, Run
 
 RUNS = 3
 
-_NOT_THERE = re.compile(r"No module named '(\w+)")
+_NOT_THERE = re.compile(r"ModuleNotFoundError: No module named '([\w.]+)'")
 
 type Result = Outcome | Literal["as predicted", "not one test"]
 
@@ -68,10 +68,10 @@ def prove(
         verdict = Verdict.ALREADY_BROKEN if broken else Verdict.INCONCLUSIVE
         return Proof(verdict, f"On the old code {_WORDS[was]}.", new, old)
 
-    # Confute may just not know about a package that the project needs. If the old code
-    # has a module of that name, the change lost it.
-    module = _NOT_THERE.search(new.error)
-    if module and before(f"def test_it(): import {module[1]}").outcome != "passed":
+    # A module may be missing because Confute did not install it. That is only a bug if
+    # the same test can import it from the old code, because then the change lost it.
+    module = _NOT_THERE.match(new.error)
+    if module and before(f"{test}\nimport {module[1]}\n").outcome != "passed":
         reason = f"The new code needs {module[1]}, and Confute did not install that."
         return Proof(Verdict.INCONCLUSIVE, reason, new, old)
 

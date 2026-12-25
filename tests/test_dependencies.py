@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from confute.dependencies import DependencyError, read_dependencies
+from confute.dependencies import LARGEST, DependencyError, read_dependencies
 
 
 def read(folder: Path, files: dict[str, str]) -> tuple[list[str], list[str]]:
@@ -30,6 +30,15 @@ def test_keeps_packages_and_where_they_come_from(tmp_path: Path, line: str) -> N
     assert read(tmp_path, {"requirements.txt": line}) == ([line], [])
 
 
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_an_address_can_have_quotes(tmp_path: Path, quote: str) -> None:
+    line = f"--index-url\t{quote}https://packages.example.com{quote}"
+
+    wanted, _ = read(tmp_path, {"requirements.txt": line})
+
+    assert wanted == ["--index-url https://packages.example.com"]
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -41,8 +50,7 @@ def test_keeps_packages_and_where_they_come_from(tmp_path: Path, line: str) -> N
         "docopt\u2028--no-binary docopt",
         "docopt\u00a0--no-binary docopt",
         "docopt\n--no\0-binary docopt",
-        "--index-url https://packages.example.com --no-binary docopt\ndocopt",
-        "--pre\n--no-index\n--trusted-host example.com\ndocopt",
+        "--pre\n--require-hashes\n--trusted-host example.com\ndocopt",
         "docopt  # a comment\n# --no-binary docopt \\\n",
     ],
 )
@@ -80,7 +88,7 @@ def test_a_project_can_depend_on_nothing(tmp_path: Path) -> None:
 
 def test_follows_the_lists_that_a_list_names(tmp_path: Path) -> None:
     files = {
-        "requirements.txt": "-r requirements/web.txt\n-c limits.txt\n",
+        "requirements.txt": "-r 'requirements/web.txt'\n--constraint\tlimits.txt\n",
         "requirements/web.txt": "--requirement=base.txt\nhttpx",
         "requirements/base.txt": "-r web.txt\nidna",  # and back again
         "limits.txt": "idna<4",
@@ -113,17 +121,35 @@ def test_only_reads_lists_that_are_in_the_repository(
 
 
 @pytest.mark.parametrize(
-    "line", ["-e .", "--editable=./shelf", ".", "./shelf", "/shelf"]
+    "line",
+    [
+        "-e .",
+        "--editable=./shelf",
+        ".",
+        "./shelf",
+        "--no-index",
+        "--find-links ./wheels",
+        "--index-url http://packages.example.com",
+        "--index-url https://packages.example.com --no-binary docopt",
+        "--unheard-of",
+    ],
 )
-def test_stops_at_a_folder(tmp_path: Path, line: str) -> None:
+def test_stops_instead_of_installing_something_else(tmp_path: Path, line: str) -> None:
     with pytest.raises(DependencyError, match="only installs finished packages"):
         read(tmp_path, {"requirements.txt": f"idna\n{line}"})
 
 
-def test_says_when_a_list_is_not_readable(tmp_path: Path) -> None:
-    (tmp_path / "requirements.txt").write_text("idna", "utf-16")
+@pytest.mark.parametrize(
+    ("text", "encoding", "reason"),
+    [
+        ("idna", "utf-16", "not saved as UTF-8"),
+        ("#" * LARGEST + "\nidna", None, "long"),
+    ],
+)
+def test_reads_a_list_completely_or_not_at_all(
+    tmp_path: Path, text: str, encoding: str | None, reason: str
+) -> None:
+    (tmp_path / "requirements.txt").write_text(text, encoding)
 
-    with pytest.raises(
-        DependencyError, match=r"requirements\.txt is not saved as UTF-8"
-    ):
+    with pytest.raises(DependencyError, match=rf"requirements\.txt is .*{reason}"):
         read_dependencies(tmp_path)

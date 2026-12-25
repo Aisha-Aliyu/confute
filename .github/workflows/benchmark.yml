@@ -27,6 +27,7 @@ jobs:
         run: |
           branch=$(git ls-remote origin benchmark-results)
           [ -n "$branch" ] || exit 0
+          echo "commit=${branch%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
           git fetch --depth=1 origin benchmark-results
           git show FETCH_HEAD:results.json > results.json
       - name: Review the next pull requests
@@ -50,6 +51,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
     outputs:
+      earlier: ${{ steps.earlier.outputs.commit }}
       results: ${{ steps.results.outputs.artifact-id }}
 
   # A job of its own, because the one above runs the code of strangers. That one can
@@ -68,6 +70,7 @@ jobs:
           name: results
       - name: Keep the results
         env:
+          EARLIER: ${{ needs.measure.outputs.earlier }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           # Vercel hosts the website, and would put this branch online as well.
@@ -77,4 +80,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results.json vercel.json
           git commit --quiet --message "Results of $(date --utc +%F)"
-          git push --quiet --force "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results
+          # Only if nothing newer was stored since, as when an old run is started again.
+          git push --quiet --force-with-lease="benchmark-results:$EARLIER" \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY" benchmark-results

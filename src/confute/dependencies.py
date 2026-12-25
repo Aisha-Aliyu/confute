@@ -3,7 +3,7 @@
 The network is on while these packages are installed, so nothing of the pull request may
 run at that moment. uv has a switch for that, but "--no-binary" in a list makes an
 exception from it. So a list never goes to uv as it is. Packages and the addresses of
-indexes go through, and every other option stays behind.
+indexes go through, and other options stay behind or stop the review.
 """
 
 import re
@@ -15,8 +15,20 @@ from confute.errors import ReadableError
 
 LARGEST = 1_000_000  # characters
 
-_OTHER_LIST = re.compile(r"(-r|--requirement|-c|--constraint)[ =]*(.+)")
-_INDEX = re.compile(r"(-i|--(extra-)?index-url|-f|--find-links)[ =]*https://\S+")
+# Options about how to install something, which is not for the project to decide. They
+# are left out. Any other option says what to install or where it comes from, so
+# leaving that out could bring in the wrong package.
+_LEFT_OUT = {
+    "--no-binary",
+    "--only-binary",
+    "--pre",
+    "--prefer-binary",
+    "--require-hashes",
+    "--trusted-host",
+    "--use-feature",
+}
+_OPTION = re.compile(r"(--?[a-z-]+)(?:[\s=]\s*(.*))?")
+_ADDRESS = re.compile(r"https://\S+")
 _PACKAGE = re.compile(r"\w.*", re.ASCII)
 _HASH = re.compile(r"\s--hash[ =]\S+")
 
@@ -37,29 +49,40 @@ def read_dependencies(code: Path) -> tuple[list[str], list[str]]:
     while todo:
         text, folder, found = todo.pop()
         for line in _lines(text):
-            if other := _OTHER_LIST.fullmatch(line):
-                file = (folder / other[2]).resolve()
-                if not file.is_relative_to(code) or not file.is_file():
+            option = _OPTION.fullmatch(line)
+            name, value = option.groups("") if option else ("", "")
+            value = value.strip("\"'")
+            match name:
+                case "-r" | "--requirement" | "-c" | "--constraint":
+                    file = _other_list(value, folder, code)
+                    into = found if name in ("-r", "--requirement") else limits
+                    visit = (file, into is limits)
+                    if visit not in seen:  # two lists can name each other
+                        seen.add(visit)
+                        todo.append((_read(file), file.parent, into))
+                case (
+                    "-i" | "--index-url" | "--extra-index-url" | "-f" | "--find-links"
+                ) if _ADDRESS.fullmatch(value):
+                    wanted.append(f"{name} {value}")
+                case "" if _PACKAGE.fullmatch(line):
+                    package = re.split(r"\s-", line)[0].rstrip()
+                    found.append(package + "".join(_HASH.findall(line)))
+                case _ if name not in _LEFT_OUT:
                     raise DependencyError(
-                        f"The dependencies are also listed in {other[2]:.100}, and that"
-                        " is not a file in the repository."
+                        "Confute only installs finished packages from an index, so it"
+                        f" stops at this line in the list of dependencies: {line:.100}"
                     )
-                into = found if other[1] in ("-r", "--requirement") else limits
-                visit = (file, into is limits)
-                if visit not in seen:  # two lists can name each other
-                    seen.add(visit)
-                    todo.append((_read(file), file.parent, into))
-            elif _INDEX.fullmatch(line):
-                wanted.append(line)
-            elif _PACKAGE.fullmatch(line):
-                name = re.split(r"\s-", line)[0].rstrip()
-                found.append(name + "".join(_HASH.findall(line)))
-            elif not line.startswith("-") or line.startswith(("-e", "--editable")):
-                raise DependencyError(
-                    "Confute only installs finished packages, so it has to stop at"
-                    f" this line in the list of dependencies: {line:.100}"
-                )
     return wanted, limits
+
+
+def _other_list(name: str, folder: Path, code: Path) -> Path:
+    file = (folder / name).resolve()
+    if not file.is_relative_to(code) or not file.is_file():
+        raise DependencyError(
+            f"The dependencies are also listed in {name:.100}, and that is not a file"
+            " in the repository."
+        )
+    return file
 
 
 def _lines(text: str) -> Iterator[str]:
@@ -76,9 +99,12 @@ def _read(file: Path) -> str:
         return ""
     try:
         with file.open(encoding="utf-8-sig") as opened:
-            return opened.read(LARGEST)
+            text = opened.read(LARGEST + 1)
     except UnicodeDecodeError as error:
         raise DependencyError(f"{file.name} is not saved as UTF-8.") from error
+    if len(text) > LARGEST:
+        raise DependencyError(f"{file.name} is too long for a list of dependencies.")
+    return text
 
 
 def _in_pyproject(pyproject: Path) -> str | None:

@@ -34,7 +34,7 @@ This is [the list for 2026](https://genai.owasp.org/top-10-for-agentic-applicati
 | ASI05 Unexpected Code Execution | Code from the pull request runs in the container and nowhere else, and never while the network is on | `test_is_locked_down`, `test_refuses_a_package_that_runs_code_to_install_itself` |
 | ASI06 Memory & Context Poisoning | The only memory is Confute's own comments. It ignores what others write | `test_does_not_believe_what_others_write` |
 | ASI07 Insecure Inter-Agent Communication | There is one agent, and nobody it could talk to | |
-| ASI08 Cascading Failures | A review ends after 20 minutes, 40 steps or the budget, and then says that it is partial | `test_does_not_work_forever`, `test_stops_when_the_budget_is_used_up`, `test_admits_that_a_review_ended_early` |
+| ASI08 Cascading Failures | The agent stops after 20 minutes, 40 steps or the budget, and the report then says that it is partial | `test_does_not_work_forever`, `test_stops_when_the_budget_is_used_up`, `test_admits_that_a_review_ended_early` |
 | ASI09 Human-Agent Trust Exploitation | A comment carries the whole test and quotes the line it relies on, so you can check it without Confute | `test_a_comment_has_everything_needed_to_check_it` |
 | ASI10 Rogue Agents | Each review starts a new agent in an empty folder, without the settings of the machine, and ends it afterwards | `test_settings_on_the_machine_stay_out` |
 
@@ -42,12 +42,12 @@ This is [the list for 2026](https://genai.owasp.org/top-10-for-agentic-applicati
 
 All of these are repaired.
 
-1. A pull request could run code while the network was on. uv has a switch, `--no-build`, that refuses every package with a script to run. But a line with `--no-binary` in `requirements.txt` makes an exception from it, and so did a line break inside a dependency in `pyproject.toml`. No key was in reach at that moment, but it broke a promise. Now [dependencies.py](../src/confute/dependencies.py) takes the list apart first. Packages and the addresses of indexes go through, and other options stay behind.
+1. A pull request could run code while the network was on. uv has a switch, `--no-build`, that refuses every package with a script to run. But a line with `--no-binary` in `requirements.txt` makes an exception from it, and so did a line break inside a dependency in `pyproject.toml`. No key was in reach at that moment, but it broke a promise. Now [dependencies.py](../src/confute/dependencies.py) takes the list apart first. Packages and the addresses of indexes go through, options about how to install are left out, and anything else stops the review.
 2. A pull request could get the key, if the workflow checked it out before it started Confute, on a machine with an old pipx. Version 1.4.3, the one in Ubuntu 24.04, loads a file called `pip.py` from the folder it starts in. GitHub's own machines have a newer version, which doesn't. The action now changes to its own folder first.
 3. The benchmark runs the code of other projects, and that job had a token that could write to this repository. Now it can only read, and a second job stores the results.
 4. Docker and git had the key for the model in their environment, though neither needs it.
 5. The image for the container could have changed under the same name. It is pinned by checksum now, and the packages that come with pytest have to be at least a week old, like all the others.
-6. A package that Confute had not installed could pass for a bug. The new code failed with "No module named", just as predicted, and that counted as proven. Now the old code must have a module of that name, or the claim is dropped.
+6. A package that Confute had not installed could pass for a bug. The new code failed with "No module named", just as predicted, and that counted as proven. Now the same test must be able to import that module from the old code, or the claim is dropped.
 
 ## Still open
 
