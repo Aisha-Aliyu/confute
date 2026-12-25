@@ -16,7 +16,7 @@ export function summarize(cases, results) {
     if (!result) continue;
     const right = result.proven.some((each) => each.repaired);
     let answer = bug ? "No" : "Stayed silent";
-    if (result.proven.length > 0) answer = right ? "Yes" : "Something else";
+    if (result.proven.length > 0) answer = right ? "Yes" : "Needs a look";
     let time = `${result.minutes} ${result.minutes === 1 ? "minute" : "minutes"}`;
     if (result.stopped) time += ", stopped early";
     answers.set(pull, { answer, time });
@@ -27,14 +27,14 @@ export function summarize(cases, results) {
 
   if (answers.size < cases.length) {
     let text = "reviewed so far.";
-    if (bugs === 1) text += ` It ${found ? "found" : "missed"} the one bug in them.`;
+    if (bugs === 1) text += ` It ${found ? "found" : "hasn't proven"} the one bug in them.`;
     if (bugs > 1) text += ` It found ${found} of the ${bugs} bugs in them.`;
     text += " A free model does a few every night, so this page fills up by itself.";
     return { answers, count: `${answers.size} of ${cases.length}`, text };
   }
   let text = "bugs found by a free model. It reported nothing else.";
   if (others > 0) {
-    const things = others === 1 ? "1 other thing" : `${others} other things`;
+    const things = others === 1 ? "1 more thing" : `${others} more things`;
     text = `bugs found by a free model. It also reported ${things}, which I check by hand.`;
   }
   return { answers, count: `${found} of ${bugs}`, text };

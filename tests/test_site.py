@@ -58,13 +58,14 @@ def test_every_link_inside_the_website_leads_somewhere(name: str) -> None:
 
 
 def test_all_pages_have_the_same_top_and_bottom() -> None:
-    frames = {
-        "".join(re.findall(r"<(?:header|footer).*?</(?:header|footer)>", text, re.S))
-        for text in (
-            page.source.replace(' aria-current="page"', "") for page in PAGES.values()
-        )
-    }
-    assert len(frames) == 1
+    tops, bottoms = set(), set()
+    for page in PAGES.values():
+        source = page.source.replace(' aria-current="page"', "")
+        [top] = re.findall("<header.*?</header>", source, re.S)
+        [bottom] = re.findall("<footer.*?</footer>", source, re.S)
+        tops.add(top)
+        bottoms.add(bottom)
+    assert len(tops) == len(bottoms) == 1
 
 
 def test_search_engines_get_what_they_need() -> None:
@@ -74,10 +75,13 @@ def test_search_engines_get_what_they_need() -> None:
         name: ADDRESS + ("/" if name == "index" else f"/{name}") for name in pages
     }
     assert sorted(listed) == sorted(addresses.values())
-    assert f"Sitemap: {ADDRESS}/sitemap.xml" in (SITE / "robots.txt").read_text()
+    assert (SITE / "robots.txt").read_text() == (
+        f"User-agent: *\nAllow: /\n\nSitemap: {ADDRESS}/sitemap.xml\n"
+    )
     for name, page in pages.items():
         assert ("link", {"rel": "canonical", "href": addresses[name]}) in page.tags
         assert page.meta("og:url") == addresses[name]
+        assert not page.meta("robots")
         assert 40 < len(page.meta("description")) < 160
     assert len({page.meta("description") for page in pages.values()}) == len(pages)
     assert len({page.meta("og:title") for page in pages.values()}) == len(pages)
@@ -95,6 +99,9 @@ def test_nothing_in_a_page_breaks_its_own_security_policy(name: str) -> None:
         assert not [each for each in attributes if each.startswith("on")]
         if tag == "script" and attributes.get("type") != "application/ld+json":
             assert attributes["src"].startswith("/")
+        if tag == "link" and attributes["rel"] != "canonical":
+            assert attributes["href"].startswith("/")
+        assert tag not in ("base", "embed", "form", "iframe", "img", "object", "video")
 
 
 def test_the_example_is_what_the_readme_shows() -> None:
@@ -106,7 +113,9 @@ def test_the_example_is_what_the_readme_shows() -> None:
     page = PAGES["example"].text
     assert test in page
     assert " ".join(claim.replace("``", "").split()) in " ".join(page.split())
-    assert "ValueError: 'load_default' must not be set for required fields." in rest
+    error = "ValueError: 'load_default' must not be set for required fields."
+    assert error in rest
+    assert error in page
     assert "82,685 tokens in 9 steps" in rest
     assert "9, with 82,685 tokens" in page
 
@@ -118,7 +127,16 @@ def test_the_workflow_is_the_one_in_the_readme() -> None:
 def test_the_results_page_lists_the_cases_of_the_benchmark() -> None:
     page = PAGES["results"]
     rows = [attributes for tag, attributes in page.tags if "data-pull" in attributes]
+    links = re.findall(
+        r'<a href="https://github\.com/([^"]+)/pull/(\d+)">([^<]+)</a>', page.source
+    )
     cases = read_cases()
+    assert [f"{project}#{number}" for project, number, _ in links] == [
+        case.pull for case in cases
+    ]
+    assert [name for _, _, name in links] == [
+        case.pull.partition("/")[2] for case in cases
+    ]
     assert [row["data-pull"] for row in rows] == [case.pull for case in cases]
     assert ["data-bug" in row for row in rows] == [bool(case.broke) for case in cases]
     broke = [case.broke or "Nothing that anybody knows of" for case in cases]
@@ -135,15 +153,20 @@ UNCLEAR = Proven(claim=FINDING.claim, repaired=None)
     [
         ([], [], "0 of 3", "reviewed so far. A free"),
         ([[YES]], ["Yes"], "1 of 3", "It found the one bug in them."),
-        ([[OTHER]], ["Something else"], "1 of 3", "It missed the one bug in them."),
+        ([[OTHER]], ["Needs a look"], "1 of 3", "It hasn't proven the one bug in them"),
         ([[], []], ["No", "No"], "2 of 3", "It found 0 of the 2 bugs in them."),
-        ([[OTHER, YES], [], []], ["Yes", "No", "Stayed silent"], "1 of 2", "1 other t"),
+        (
+            [[OTHER, YES], [], []],
+            ["Yes", "No", "Stayed silent"],
+            "1 of 2",
+            "1 more thing,",
+        ),
         ([[YES], [YES], []], ["Yes", "Yes", "Stayed silent"], "2 of 2", "nothing else"),
         (
             [[UNCLEAR], [], [OTHER]],
-            ["Something else", "No", "Something else"],
+            ["Needs a look", "No", "Needs a look"],
             "0 of 2",
-            "It also reported 2 other things",
+            "It also reported 2 more things",
         ),
     ],
 )
