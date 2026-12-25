@@ -12,7 +12,7 @@ flowchart LR
     github --> review["review<br/>says what changed"]
     review <--> agent["agent<br/>reads code, makes claims"]
     agent <--> sandbox["sandbox<br/>runs one test, no network"]
-    review --> report["report<br/>terminal, JSON"]
+    review --> report["report<br/>terminal"]
     review <--> comments["comments<br/>posts and remembers"]
     comments <--> github
 ```
@@ -127,7 +127,9 @@ Exit codes: 0 when the command did its job, whatever the verdict, 1 when somethi
 
 ## Data
 
-Confute keeps no data of its own. A review sends the title, the description, the change and the files that the agent opens to the model, with your key. That is Claude, unless you [choose another one](decisions/0008-allow-other-models.md). It produces one JSON report, which stays on your machine or in your workflow run. The report has a version number, because the website will read reports written by older releases.
+Confute keeps no data of its own. A review sends the title, the description, the change and the files that the agent opens to the model, with your key. That is Claude, unless you [choose another one](decisions/0008-allow-other-models.md). The report stays on your machine or in the log of your workflow run.
+
+The benchmark is different, because its results are meant for everybody. A workflow keeps them as a JSON file on the branch `benchmark-results`, and the website in `site` reads them from there. [Decision 10](decisions/0010-plain-pages.md) has more.
 
 ## Calls to GitHub
 
@@ -156,7 +158,7 @@ The code itself comes through `git fetch`, which takes two commits and leaves th
 | Checking input | Pydantic | Answers from GitHub and from the model get the same strict check at the edge | Dataclasses and hand-written checks |
 | Isolation | Docker | Already there on GitHub's Linux runners and in Codespaces | bubblewrap, lighter, but Ubuntu 24.04 blocks the kernel feature it needs unless you change a system setting. MicroVMs, stronger, but they need servers of their own |
 | Packages | uv | One lockfile with hashes, a vulnerability audit, and a waiting period for new releases | pip with pip-tools, Poetry |
-| Hosting | GitHub Actions, and a static site | Nothing to run and nothing to pay | A hosted service, see [decision 2](decisions/0002-run-in-github-actions.md) |
+| Hosting | GitHub Actions, and a static site on Vercel | Nothing to run and nothing to pay | A hosted service, see [decision 2](decisions/0002-run-in-github-actions.md) |
 
 The model is still open. The benchmark will decide it on precision, cost and time.
 

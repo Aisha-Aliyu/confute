@@ -47,7 +47,9 @@ jobs:
         run: |
           [ -f results.json ] || exit 0
           git switch --quiet --orphan benchmark-results
-          git add results.json
+          # Vercel hosts the website, and would put this branch online as well.
+          echo '{ "git": { "deploymentEnabled": false } }' > vercel.json
+          git add results.json vercel.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --quiet --message "Results of $(date --utc +%F)"

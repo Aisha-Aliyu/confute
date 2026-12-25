@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Results: how many real bugs Confute finds</title>
+    <meta name="description" content="Twelve real pull requests from seven Python projects. Six of them broke something. See which of these bugs Confute finds with a free model." />
+    <link rel="canonical" href="https://confute.vercel.app/results" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Confute" />
+    <meta property="og:url" content="https://confute.vercel.app/results" />
+    <meta property="og:title" content="Results: how many real bugs Confute finds" />
+    <meta property="og:description" content="Twelve real pull requests from seven Python projects. Six of them broke something. See which of these bugs Confute finds with a free model." />
+    <meta property="og:image" content="https://confute.vercel.app/preview.png" />
+    <meta property="og:image:alt" content="Every bug it reports comes with a test that fails." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#dcdcdc" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/results.js" type="module"></script>
+    <script src="/visits.js" defer></script>
+    <script src="/_vercel/insights/script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the text</a>
+    <header class="split bar">
+      <div class="before">
+        <a class="logo" href="/">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path fill="none" stroke="#000" stroke-width="2" d="M3 3h15v15H3z" />
+            <path d="M11 11h18v18H11z" />
+            <path fill="#a8d8ff" d="M11 11h8v8h-8z" />
+          </svg>
+          Confute
+        </a>
+      </div>
+      <nav class="after" aria-label="Main">
+        <a href="/example">Example</a>
+        <a href="/results" aria-current="page">Results</a>
+        <a href="/#set-up">Set up</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="split first">
+        <section class="before">
+          <h1>What it finds, and what it misses</h1>
+          <p>
+            I picked twelve pull requests from seven Python projects, all from 2026. Six of
+            them broke something that was repaired later. Confute doesn't get to know which
+            ones.
+          </p>
+        </section>
+        <section class="after" aria-label="So far" aria-live="polite">
+          <p class="count"><span class="wait"></span></p>
+          <p class="sum">
+            A free model reviews a few of them every night, so this page fills up by itself.
+          </p>
+          <noscript>
+            <p>
+              Your browser doesn't run JavaScript, so read
+              <a href="https://github.com/Aisha-Aliyu/confute/blob/benchmark-results/results.json">the results on GitHub</a>.
+            </p>
+          </noscript>
+        </section>
+      </div>
+
+      <table class="results" data-model="nvidia/nemotron-3.5-super-vl:free">
+        <thead>
+          <tr>
+            <th scope="col">
+              <div><span>Pull request</span> <span>What it broke</span></div>
+            </th>
+            <th scope="col">
+              <div><span>Did Confute find it?</span> <span>Time it took</span></div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-pull="pydantic/pydantic-settings#769" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/pydantic/pydantic-settings/pull/769">pydantic-settings#769</a>
+                <span>A set can't be given on the command line any more.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="marshmallow-code/marshmallow#2909">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/marshmallow-code/marshmallow/pull/2909">marshmallow#2909</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="jd/tenacity#679" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/jd/tenacity/pull/679">tenacity#679</a>
+                <span>Retrying with wait=None crashes.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="python-poetry/tomlkit#538">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/python-poetry/tomlkit/pull/538">tomlkit#538</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="scrapy/w3lib#291" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/scrapy/w3lib/pull/291">w3lib#291</a>
+                <span>The charset is lost when a header came twice.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="pydantic/pydantic-settings#912">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/pydantic/pydantic-settings/pull/912">pydantic-settings#912</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="python-poetry/tomlkit#709" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/python-poetry/tomlkit/pull/709">tomlkit#709</a>
+                <span>An enum of strings is written with its class name.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="pypa/packaging#1351">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/pypa/packaging/pull/1351">packaging#1351</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="jd/tenacity#677" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/jd/tenacity/pull/677">tenacity#677</a>
+                <span>A function can't be added to a wait strategy any more.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="mahmoud/boltons#453">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/mahmoud/boltons/pull/453">boltons#453</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="pypa/packaging#1171" data-bug>
+            <th scope="row">
+              <div>
+                <a href="https://github.com/pypa/packaging/pull/1171">packaging#1171</a>
+                <span>Pickling a requirement forgets whether it allows prereleases.</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+          <tr data-pull="jd/tenacity#660">
+            <th scope="row">
+              <div>
+                <a href="https://github.com/jd/tenacity/pull/660">tenacity#660</a>
+                <span class="quiet">Nothing that anybody knows of</span>
+              </div>
+            </th>
+            <td><div><span class="wait"></span></div></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="split">
+        <section class="before">
+          <h2>What counts as found</h2>
+          <p>
+            Every bug that Confute reports comes with a test. I run that test on the code
+            after the real repair, so nobody has to judge whether it found the right bug.
+          </p>
+          <p>
+            You can read
+            <a href="https://github.com/Aisha-Aliyu/confute/blob/benchmark-results/results.json">all results with their tests</a>
+            on GitHub.
+          </p>
+        </section>
+        <div class="after">
+          <dl class="pairs">
+            <div>
+              <dt class="proven">Yes</dt>
+              <dd>Its test fails on the pull request and passes on the repaired code.</dd>
+            </div>
+            <div>
+              <dt>No</dt>
+              <dd>The review ended without a proof of that bug.</dd>
+            </div>
+            <div>
+              <dt>Stayed silent</dt>
+              <dd>Nobody knows of a bug in this one, and Confute reported none.</dd>
+            </div>
+            <div>
+              <dt>Needs a look</dt>
+              <dd>It proved something that isn't clearly the known bug. I check these by hand.</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="split">
+        <section class="before">
+          <h2>What twelve can't tell you</h2>
+        </section>
+        <div class="after">
+          <p>
+            Twelve is a small number. It shows a direction, and no percentage you should
+            rely on.
+          </p>
+          <p>
+            Somebody noticed each of these six bugs. The ones that nobody noticed are
+            missing here.
+          </p>
+          <p>
+            The model may have seen these projects while it was trained.
+            <a href="https://github.com/Aisha-Aliyu/confute/blob/main/docs/decisions/0009-measure-with-real-bugs.md">I wrote down how I chose the twelve</a>.
+          </p>
+        </div>
+      </div>
+    </main>
+    <footer class="split">
+      <div class="before">
+        <p>
+          Confute is open source under the MIT license.
+          Built by <a href="https://github.com/Aisha-Aliyu">Aisha Aliyu</a>.
+        </p>
+      </div>
+      <nav class="after" aria-label="Footer">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/cookies">Cookies</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy: what this website and Confute know about you</title>
+    <meta name="description" content="This website counts visits without cookies. Confute has no server, so your code and your keys never reach me." />
+    <link rel="canonical" href="https://confute.vercel.app/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Confute" />
+    <meta property="og:url" content="https://confute.vercel.app/privacy" />
+    <meta property="og:title" content="Privacy: what this website and Confute know about you" />
+    <meta property="og:description" content="This website counts visits without cookies. Confute has no server, so your code and your keys never reach me." />
+    <meta property="og:image" content="https://confute.vercel.app/preview.png" />
+    <meta property="og:image:alt" content="Every bug it reports comes with a test that fails." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#dcdcdc" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/visits.js" defer></script>
+    <script src="/_vercel/insights/script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the text</a>
+    <header class="split bar">
+      <div class="before">
+        <a class="logo" href="/">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path fill="none" stroke="#000" stroke-width="2" d="M3 3h15v15H3z" />
+            <path d="M11 11h18v18H11z" />
+            <path fill="#a8d8ff" d="M11 11h8v8h-8z" />
+          </svg>
+          Confute
+        </a>
+      </div>
+      <nav class="after" aria-label="Main">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="/#set-up">Set up</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="split">
+        <section class="before">
+          <h1>Privacy</h1>
+          <p>
+            This website counts visits without cookies. Confute has no server, so your code
+            and your keys never reach me.
+          </p>
+          <p class="quiet">Last changed on 25 December 2026</p>
+        </section>
+        <div class="after text">
+          <h2>When you visit this website</h2>
+          <p>
+            It runs on Vercel. To send you a page, Vercel's computers have to see your IP
+            address and which page you want, and they keep a log of that for a while.
+          </p>
+          <p>
+            Vercel also counts the visits for me. I see which pages people open, which site
+            they came from, the city or country they are in, their browser and their kind of
+            device. I can't see who you are, and Vercel forgets after a day that two visits
+            came from the same person. <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel lists
+            everything it stores</a>.
+          </p>
+          <p>
+            The <a href="/results">results page</a> gets its numbers from GitHub, so GitHub
+            sees your IP address when you open it.
+          </p>
+          <h2>When you use Confute</h2>
+          <p>
+            Confute runs on your own computer or in your own GitHub Actions. It sends the
+            title, the description and the code of a pull request, and the files it opens,
+            to the company whose model you chose. It uses your key, so your agreement with
+            that company says what happens to them there. Nothing comes to me.
+          </p>
+          <h2>If you have a question</h2>
+          <p>
+            <a href="https://github.com/Aisha-Aliyu/confute/issues">Ask it on GitHub</a>. Everybody can read what you write
+            there, so leave out anything private.
+          </p>
+        </div>
+      </div>
+    </main>
+    <footer class="split">
+      <div class="before">
+        <p>
+          Confute is open source under the MIT license.
+          Built by <a href="https://github.com/Aisha-Aliyu">Aisha Aliyu</a>.
+        </p>
+      </div>
+      <nav class="after" aria-label="Footer">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/cookies">Cookies</a>
+      </nav>
+    </footer>
+  </body>
+</html>
