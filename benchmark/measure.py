@@ -41,7 +41,9 @@ class Case(BaseModel):
 
 class Proven(BaseModel):
     claim: Claim
-    repaired: bool  # its test passes on the repaired code, so it is the known bug
+    # Whether its test passes on the repaired code, so that it is the known bug. None
+    # if the test gave no clear answer there.
+    repaired: bool | None
 
 
 class Result(BaseModel):
@@ -89,10 +91,17 @@ def main(
                     break
             else:
                 in_a_row = 0
-                file.write_bytes(_results.dump_json(results, indent=2))
+                _save(results, file)
     ours = [result for result in results if result.model == arguments.model]
     print("\n\n".join(["\n".join(table(cases, ours)), *failed]))
     return 0
+
+
+def _save(results: list[Result], file: Path) -> None:
+    """Replace the file at once, so that an interruption can't leave half of it."""
+    unfinished = file.with_suffix(".unfinished")
+    unfinished.write_bytes(_results.dump_json(results, indent=2))
+    unfinished.replace(file)
 
 
 def read_cases() -> list[Case]:
@@ -114,14 +123,12 @@ def measure(github: GitHub, case: Case, model: str) -> Result:
         raise AgentError(work.stopped)
 
     claims = [finding.claim for finding in done.findings]
-    repaired = [False] * len(claims)
+    repaired: list[bool | None] = [False] * len(claims)
     if claims and case.repaired_in:
         with check_out(ref, case.repaired_in, case.repaired_in) as code:
             run = Sandbox(code.after).run
-            repaired = [
-                still_fails(claim.test, claim.prediction, run) is False
-                for claim in claims
-            ]
+            fails = [still_fails(claim.test, claim.prediction, run) for claim in claims]
+        repaired = [None if answer is None else not answer for answer in fails]
     return Result(
         pull=case.pull,
         model=model,
@@ -151,6 +158,8 @@ def table(cases: Sequence[Case], results: Sequence[Result]) -> Iterator[str]:
             continue
         result = by_pull[case.pull]
         found = ("yes" if _found(result) else "no") if case.broke else ""
+        if result.stopped:
+            found = f"{found} (partial: {result.stopped})".strip()
         others = sum(not claim.repaired for claim in result.proven)
         yield f"| {name} | {broke} | {found} | {others} | {result.minutes} |"
     yield ""

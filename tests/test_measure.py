@@ -22,9 +22,11 @@ NO_ANSWER = Review([], [], Investigation(stopped="No answer.", broke=True))
 
 @pytest.fixture
 def shop(origin: Origin, monkeypatch: pytest.MonkeyPatch) -> tuple[FakeGitHub, str]:
-    """GitHub with one pull request, and a commit that has it repaired."""
-    commit = origin.commit({"shop.py": ""})
-    return pull_request(commit, commit, commit), commit
+    """GitHub with one pull request, and the commit that repaired it later."""
+    good = origin.commit({"shop.py": "good"})
+    broken = origin.commit({"shop.py": "broken"})
+    repaired = origin.commit({"shop.py": "repaired"})
+    return pull_request(good, good, broken), repaired
 
 
 def answer(monkeypatch: pytest.MonkeyPatch, *reviews: Review) -> list[Review]:
@@ -42,6 +44,7 @@ def give_cases(monkeypatch: pytest.MonkeyPatch, *cases: Case) -> None:
     [
         (Run(outcome="passed"), "yes", 0),
         (Run(outcome="failed", error=FINDING.claim.prediction), "no", 1),
+        (Run(outcome="failed", error="ImportError"), "no", 1),
     ],
 )
 def test_a_claim_counts_when_the_repair_makes_its_test_pass(
@@ -57,8 +60,12 @@ def test_a_claim_counts_when_the_repair_makes_its_test_pass(
     case = Case(pull="amina/shop#7", broke="The total.", repaired_in=repaired_in)
     give_cases(monkeypatch, case)
     answer(monkeypatch, PROVEN)
-    repaired = SimpleNamespace(run=lambda test: on_repaired_code)
-    monkeypatch.setattr("measure.Sandbox", lambda code: repaired)
+
+    def sandbox(code: Path) -> SimpleNamespace:
+        assert (code / "shop.py").read_text() == "repaired"
+        return SimpleNamespace(run=lambda test: on_repaired_code)
+
+    monkeypatch.setattr("measure.Sandbox", sandbox)
 
     main([str(tmp_path / "results.json"), "--model=m"], github)
 
@@ -81,6 +88,21 @@ def test_a_claim_about_a_clean_pull_request_is_no_success(
     assert last == (
         "Found 0 of 0 known bugs in 1 pull requests, and proved 1 other claims."
     )
+
+
+def test_a_review_that_ran_out_of_time_counts_as_it_is(
+    shop: tuple[FakeGitHub, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    case = Case(pull="amina/shop#7", broke="The total.", repaired_in=shop[1])
+    give_cases(monkeypatch, case)
+    answer(monkeypatch, Review([], [], Investigation(stopped="Too slow.")))
+
+    main([str(tmp_path / "results.json"), "--model=m"], shop[0])
+
+    assert "| no (partial: Too slow.) | 0 |" in capsys.readouterr().out
 
 
 def test_goes_on_where_it_stopped(
@@ -110,11 +132,10 @@ def test_gives_up_when_the_model_stays_silent(
 
 
 def test_the_cases_are_complete() -> None:
-    cases = read_cases()
+    cases = {PullRequestRef.parse(case.pull): case for case in read_cases()}
 
-    assert len({case.pull for case in cases}) == len(cases)
-    shown = {file.stem for file in (CASES.parent / "bugs").glob("*.py")}
-    for case in cases:
-        ref = PullRequestRef.parse(case.pull)
-        assert bool(case.broke) == (f"{ref.repo}-{ref.number}" in shown)
+    assert len(cases) == len(read_cases())
+    bugs = {f"{ref.repo}-{ref.number}" for ref, case in cases.items() if case.broke}
+    assert bugs == {file.stem for file in (CASES.parent / "bugs").glob("*.py")}
+    for case in cases.values():
         assert bool(case.broke) == bool(re.fullmatch("[0-9a-f]{40}", case.repaired_in))

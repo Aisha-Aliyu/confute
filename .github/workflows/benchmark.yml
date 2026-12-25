@@ -23,8 +23,11 @@ jobs:
           persist-credentials: false
       - run: pipx run uv==0.13.17 sync --locked --no-dev
       - name: Get the results so far
+        id: earlier
         run: |
-          git fetch --depth=1 origin benchmark-results || exit 0
+          branch=$(git ls-remote origin benchmark-results)
+          [ -n "$branch" ] || exit 0
+          git fetch --depth=1 origin benchmark-results
           git show FETCH_HEAD:results.json > results.json
       - name: Review the next pull requests
         env:
@@ -32,9 +35,13 @@ jobs:
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           MODEL: nvidia/nemotron-3.5-super-vl:free
-        run: .venv/bin/python benchmark/measure.py results.json --model "$MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          # An error message can come from outside, and this machine obeys lines that
+          # look like its own commands.
+          echo "::stop-commands::$(openssl rand -hex 16)"
+          .venv/bin/python benchmark/measure.py results.json --model "$MODEL" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the results
-        if: always()
+        if: always() && steps.earlier.outcome == 'success'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

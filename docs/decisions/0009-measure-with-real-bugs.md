@@ -20,6 +20,8 @@ A bug got into the list when a test for it passed before the pull request, faile
 
 The repair also decides whether Confute found the bug. Every finding comes with a test, and that test runs on the repaired code. If it passes there, the finding is about that bug. I read the other findings by hand.
 
+A review that runs out of time or steps counts as it is, because that is what a user would get too. A review that breaks off because of an error doesn't count, and is repeated.
+
 ## What it costs
 
 - Twelve is a small number. It shows a direction, and not a percentage that anybody should rely on.
