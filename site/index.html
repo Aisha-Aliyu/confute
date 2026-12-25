@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confute: code review with a failing test for every bug</title>
+    <meta name="description" content="Confute is an open source AI agent that reviews pull requests for Python projects. It only reports a bug when a test proves it." />
+    <link rel="canonical" href="https://confute.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Confute" />
+    <meta property="og:url" content="https://confute.vercel.app/" />
+    <meta property="og:title" content="Confute: code review with a failing test for every bug" />
+    <meta property="og:description" content="Confute is an open source AI agent that reviews pull requests for Python projects. It only reports a bug when a test proves it." />
+    <meta property="og:image" content="https://confute.vercel.app/preview.png" />
+    <meta property="og:image:alt" content="Every bug it reports comes with a test that fails." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#dcdcdc" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "WebSite", "name": "Confute", "url": "https://confute.vercel.app/" },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Confute",
+            "url": "https://confute.vercel.app/",
+            "sameAs": "https://github.com/Aisha-Aliyu/confute",
+            "description": "Confute is an open source AI agent that reviews pull requests for Python projects. It only reports a bug when a test proves it.",
+            "applicationCategory": "DeveloperApplication",
+            "license": "https://opensource.org/license/mit",
+            "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
+            "author": {
+              "@type": "Person",
+              "name": "Aisha Aliyu",
+              "url": "https://github.com/Aisha-Aliyu"
+            }
+          }
+        ]
+      }
+    </script>
+    <script src="/copy.js" defer></script>
+    <script src="/visits.js" defer></script>
+    <script src="/_vercel/insights/script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the text</a>
+    <header class="split bar">
+      <div class="before">
+        <a class="logo" href="/">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path fill="none" stroke="#000" stroke-width="2" d="M3 3h15v15H3z" />
+            <path d="M11 11h18v18H11z" />
+            <path fill="#a8d8ff" d="M11 11h8v8h-8z" />
+          </svg>
+          Confute
+        </a>
+      </div>
+      <nav class="after" aria-label="Main">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="/#set-up">Set up</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="split first">
+        <section class="before">
+          <h1>Every bug it reports comes with a test that fails.</h1>
+          <p class="lead">
+            Confute is an AI agent that reviews pull requests for Python projects. When a
+            change looks wrong, it writes a small test and runs it on your code from
+            before and after. You only get a comment when the test proves the bug.
+          </p>
+          <p class="actions">
+            <a class="button" href="/example">Read a real review</a>
+            <a href="#set-up">Set it up</a>
+          </p>
+        </section>
+        <section class="after">
+          <h2 class="claim">
+            <code>fields.Constant(42, required=True)</code> used to work. Since this pull
+            request, it raises a ValueError.
+          </h2>
+          <p class="place">src/marshmallow/fields.py, line 2068</p>
+          <p>
+            <strong class="proven">Proven</strong> in marshmallow, a Python library, by a
+            free model in three and a half minutes.
+          </p>
+        </section>
+      </div>
+
+      <section class="seam">
+        <div class="test">
+          <h2>This is the test it wrote</h2>
+          <pre tabindex="0"><code>from marshmallow import fields
+
+
+def test_constant_field_accepts_required():
+    field = fields.Constant(42, required=True)
+    assert field.required is True
+    assert field.load_default == 42</code></pre>
+          <p>The same test runs on both versions of the code.</p>
+        </div>
+      </section>
+
+      <div class="split">
+        <section class="before">
+          <h3>Before the pull request</h3>
+          <pre tabindex="0"><code>def __init__(self, constant, **kwargs):
+    super().__init__(**kwargs)
+    self.constant = constant
+    self.load_default = constant
+    self.dump_default = constant</code></pre>
+          <p class="verdict">passed</p>
+        </section>
+        <section class="after">
+          <h3>After the pull request</h3>
+          <pre tabindex="0"><code>def __init__(self, constant, **kwargs):
+<mark>    kwargs["load_default"] = constant</mark>
+    kwargs["dump_default"] = constant
+    super().__init__(**kwargs)
+    self.constant = constant</code></pre>
+          <p class="verdict">failed</p>
+          <p class="error">ValueError: 'load_default' must not be set for required fields.</p>
+        </section>
+      </div>
+
+      <div class="split">
+        <section class="before">
+          <h2>The bug was real</h2>
+          <p>
+            Many Python apps check their data with marshmallow. One of its pull requests
+            fixed a small bug and broke something else on the way: a constant field that
+            is also required could no longer be created.
+          </p>
+          <p>
+            I knew this pull request while I built Confute. How it does on ones I hadn't
+            tried is on the <a href="/results">results page</a>.
+          </p>
+        </section>
+        <div class="after">
+          <dl class="pairs">
+            <div>
+              <dt><time datetime="2026-02-04">4 February 2026</time></dt>
+              <dd>The pull request is merged.</dd>
+            </div>
+            <div>
+              <dt><time datetime="2026-03-25">25 March 2026</time></dt>
+              <dd>The maintainers repair what it broke.</dd>
+            </div>
+            <div>
+              <dt class="proven"><time datetime="2026-12-25">25 December 2026</time></dt>
+              <dd>
+                Confute reviews the pull request as it was in February. Nobody tells it
+                that there is a bug, and it proves this one.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="split">
+        <section class="before">
+          <h2>A test can end in four ways</h2>
+          <p>
+            Confute writes down which error it expects before it runs the test. Only the
+            first ending becomes a comment on your pull request. The log counts the other
+            three.
+          </p>
+        </section>
+        <div class="after">
+          <dl class="pairs">
+            <div>
+              <dt class="proven">Proven</dt>
+              <dd>
+                The old code passes and the new code fails as expected, three times in a
+                row.
+              </dd>
+            </div>
+            <div>
+              <dt>Refuted</dt>
+              <dd>The new code passes. Confute was wrong and drops it.</dd>
+            </div>
+            <div>
+              <dt>Already broken</dt>
+              <dd>
+                The old code fails in the same way, so this pull request isn't to blame.
+              </dd>
+            </div>
+            <div>
+              <dt>Inconclusive</dt>
+              <dd>The test fails with another error, or its result changes between runs.</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="split" id="set-up">
+        <section class="before">
+          <h2>Set it up</h2>
+          <ol class="steps">
+            <li>
+              In your repository's settings, save a key for Claude as a secret. Name it
+              <code>ANTHROPIC_API_KEY</code>.
+            </li>
+            <li>Add the file on this page as <code>.github/workflows/confute.yml</code>.</li>
+            <li>Open a pull request. If Confute can prove a bug, it comments on the line.</li>
+            <li>
+              Push a repair. Confute runs its test again, and marks the comment as fixed
+              when it passes.
+            </li>
+          </ol>
+          <p>
+            No key for Claude? Confute also works with
+            <a href="https://github.com/Aisha-Aliyu/confute#let-confute-look-for-the-bug">free models on OpenRouter</a>.
+          </p>
+        </section>
+        <div class="after">
+          <pre tabindex="0" id="workflow"><code>name: Confute
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# A new push stops the review of the one before.
+concurrency:
+  group: confute-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: Aisha-Aliyu/confute@main
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}</code></pre>
+          <button class="button" type="button" aria-live="polite" hidden>Copy the file</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <section class="before">
+          <h2>Before you use it</h2>
+          <p>
+            If your question isn't here, <a href="https://github.com/Aisha-Aliyu/confute/issues">ask it on GitHub</a>.
+          </p>
+        </section>
+        <div class="after text">
+          <h3>Where does my code go?</h3>
+          <p>
+            The change and the files that Confute opens go to the company behind the
+            model, with your key. Confute has no server of its own, so I never see any of
+            it.
+          </p>
+          <h3>What does it cost?</h3>
+          <p>
+            Confute is free. You pay for the model, unless you pick a free one. A review
+            stops at one dollar, and you can change that.
+          </p>
+          <h3>Does it work with my project?</h3>
+          <p>
+            Yes, if it runs on Python 3.14 and lists its dependencies in
+            <code>pyproject.toml</code> or <code>requirements.txt</code>. Confute doesn't
+            read other languages yet.
+          </p>
+          <h3>Is it safe to run code from a stranger?</h3>
+          <p>
+            Tests run in a locked container without a network. They can't reach your keys,
+            and they can't change your files.
+          </p>
+          <h3>What does it miss?</h3>
+          <p>
+            Everything that one small test can't show, like slow code, or a bug that needs
+            a database. When Confute says nothing, it proved nothing. Your code can still
+            have bugs.
+          </p>
+        </div>
+      </div>
+    </main>
+    <footer class="split">
+      <div class="before">
+        <p>
+          Confute is open source under the MIT license.
+          Built by <a href="https://github.com/Aisha-Aliyu">Aisha Aliyu</a>.
+        </p>
+      </div>
+      <nav class="after" aria-label="Footer">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/cookies">Cookies</a>
+      </nav>
+    </footer>
+  </body>
+</html>

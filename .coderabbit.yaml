@@ -11,6 +11,10 @@ reviews:
         Flag any place where it reaches a shell, a file path or the terminal
         unchecked, any network call without a timeout, and any way a token could
         end up in a log or an error message.
+    - path: "site/**"
+      instructions: >-
+        The results come from a model and from other people's code. Flag any place
+        where they could enter the page as HTML, and anything loaded from another host.
     - path: "tests/**"
       instructions: >-
         Flag tests that would still pass if the behavior they name broke.

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Example: the bug Confute proved in marshmallow</title>
+    <meta name="description" content="A real review from 25 December 2026. Confute read a pull request, wrote a test, and proved that the change broke something." />
+    <link rel="canonical" href="https://confute.vercel.app/example" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Confute" />
+    <meta property="og:url" content="https://confute.vercel.app/example" />
+    <meta property="og:title" content="Example: the bug Confute proved in marshmallow" />
+    <meta property="og:description" content="A real review from 25 December 2026. Confute read a pull request, wrote a test, and proved that the change broke something." />
+    <meta property="og:image" content="https://confute.vercel.app/preview.png" />
+    <meta property="og:image:alt" content="Every bug it reports comes with a test that fails." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#dcdcdc" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/visits.js" defer></script>
+    <script src="/_vercel/insights/script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the text</a>
+    <header class="split bar">
+      <div class="before">
+        <a class="logo" href="/">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path fill="none" stroke="#000" stroke-width="2" d="M3 3h15v15H3z" />
+            <path d="M11 11h18v18H11z" />
+            <path fill="#a8d8ff" d="M11 11h8v8h-8z" />
+          </svg>
+          Confute
+        </a>
+      </div>
+      <nav class="after" aria-label="Main">
+        <a href="/example" aria-current="page">Example</a>
+        <a href="/results">Results</a>
+        <a href="/#set-up">Set up</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+      </nav>
+    </header>
+    <main id="main">
+      <div class="split first">
+        <section class="before">
+          <h1 class="long">Fix Constant field rejecting None values during load</h1>
+          <p>
+            <a href="https://github.com/marshmallow-code/marshmallow/pull/2894">Pull request 2894</a>
+            in marshmallow, merged on 4 February 2026.
+          </p>
+          <dl class="pairs facts">
+            <div>
+              <dt>Reviewed</dt>
+              <dd>25 December 2026</dd>
+            </div>
+            <div>
+              <dt>Model</dt>
+              <dd>Nemotron 3.5 Super VL, a free one</dd>
+            </div>
+            <div>
+              <dt>Time</dt>
+              <dd>3 minutes 27 seconds</dd>
+            </div>
+            <div>
+              <dt>Steps</dt>
+              <dd>9, with 82,685 tokens</dd>
+            </div>
+            <div>
+              <dt>Claims tested</dt>
+              <dd>1</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="after">
+          <h2 class="proven found">One bug, proven</h2>
+          <p class="lead">
+            Constructing <code>fields.Constant(42, required=True)</code> used to succeed
+            but now raises ValueError because <code>load_default</code> is injected into
+            kwargs before <code>super().__init__()</code> trips Field's "'load_default'
+            must not be set for required fields." guard.
+          </p>
+          <dl class="pairs where">
+            <div>
+              <dt>Where</dt>
+              <dd class="place">src/marshmallow/fields.py, line 2068</dd>
+            </div>
+            <div>
+              <dt>Which line says that it should work</dt>
+              <dd class="place">2067: def __init__(self, constant: _ContantT, **kwargs: Unpack[_BaseFieldKwargs]):</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <section class="seam">
+        <div class="test wide">
+          <h2>This is the test it wrote</h2>
+          <pre tabindex="0"><code>from marshmallow import fields
+
+
+def test_constant_field_accepts_required():
+    # Constant's signature accepts base field kwargs via
+    # ``**kwargs: Unpack[_BaseFieldKwargs]`` (which includes ``required``),
+    # so ``Constant(42, required=True)`` must construct without error.
+    field = fields.Constant(42, required=True)
+    assert field.required is True
+    assert field.load_default == 42</code></pre>
+          <p>It ran three times on each version of the code.</p>
+        </div>
+      </section>
+
+      <div class="split">
+        <section class="before">
+          <h3>Before the pull request</h3>
+          <pre tabindex="0"><code>def __init__(self, constant, **kwargs):
+    super().__init__(**kwargs)
+    self.constant = constant
+    self.load_default = constant
+    self.dump_default = constant</code></pre>
+          <p class="verdict">passed</p>
+        </section>
+        <section class="after">
+          <h3>After the pull request</h3>
+          <pre tabindex="0"><code>def __init__(self, constant, **kwargs):
+<mark>    kwargs["load_default"] = constant</mark>
+    kwargs["dump_default"] = constant
+    super().__init__(**kwargs)
+    self.constant = constant</code></pre>
+          <p class="verdict">failed</p>
+          <p class="error">ValueError: 'load_default' must not be set for required fields.</p>
+        </section>
+      </div>
+
+      <div class="split">
+        <section class="before">
+          <h2>What happened next</h2>
+          <p>
+            Seven weeks after this pull request, the maintainers repaired the bug in
+            <a href="https://github.com/marshmallow-code/marshmallow/pull/2901">pull request 2901</a>.
+            Confute's test passes on their repaired code.
+          </p>
+        </section>
+        <section class="after">
+          <h3>Check it yourself</h3>
+          <p>
+            Save the test as <code>test_constant.py</code> in a copy of
+            <a href="https://github.com/Aisha-Aliyu/confute#try-it">Confute</a>, and run this:
+          </p>
+          <pre tabindex="0"><code>uv run confute prove \
+  marshmallow-code/marshmallow#2894 \
+  test_constant.py \
+  --expect "ValueError: 'load_default'"</code></pre>
+        </section>
+      </div>
+    </main>
+    <footer class="split">
+      <div class="before">
+        <p>
+          Confute is open source under the MIT license.
+          Built by <a href="https://github.com/Aisha-Aliyu">Aisha Aliyu</a>.
+        </p>
+      </div>
+      <nav class="after" aria-label="Footer">
+        <a href="/example">Example</a>
+        <a href="/results">Results</a>
+        <a href="https://github.com/Aisha-Aliyu/confute">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/cookies">Cookies</a>
+      </nav>
+    </footer>
+  </body>
+</html>

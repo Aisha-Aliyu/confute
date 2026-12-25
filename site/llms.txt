@@ -1,0 +1,17 @@
+# Confute
+
+> Confute is an open source AI agent that reviews pull requests for Python projects on GitHub. It only reports a bug when a test proves it: the test passes on the code from before the pull request and fails on the code after it.
+
+Confute runs in GitHub Actions or on your own computer. It is free under the MIT license and has no server. You bring a key for the model, which is Claude unless you choose another one. Tests run in a container without a network.
+
+## Website
+
+- [Example](https://confute.vercel.app/example): a real review of marshmallow#2894, with the test that proved the bug
+- [Results](https://confute.vercel.app/results): which bugs it finds in twelve real pull requests from 2026
+- [Privacy](https://confute.vercel.app/privacy): what the website and Confute know about you
+
+## Source
+
+- [README](https://raw.githubusercontent.com/Aisha-Aliyu/confute/main/README.md): how to install and use it
+- [Architecture](https://raw.githubusercontent.com/Aisha-Aliyu/confute/main/docs/architecture.md): how the parts work together, and why
+- [Results as JSON](https://raw.githubusercontent.com/Aisha-Aliyu/confute/benchmark-results/results.json): every measured review with its tests
