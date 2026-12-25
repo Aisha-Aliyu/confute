@@ -114,7 +114,7 @@ A few attacks this has to stop:
 | A changed file isn't valid Python | The map lists it as skipped and carries on with the rest |
 | The model doesn't answer, or its limit per minute is used up | The SDK tries again for about a minute, and Confute says what it is waiting for. Then the review ends |
 | The key for the model is wrong | The review ends at once |
-| The agent needs more than 20 minutes or 60 steps | The review ends. A test that is already running may finish first |
+| The agent needs more than 20 minutes or 40 steps | The review ends. A test that is already running may finish first |
 | The review ends early, for any reason | It keeps what was proven and says that it is partial. If nothing was tested yet, the command fails with the reason |
 | The SDK doesn't know the price of the model, because the model is newer or from another company | The report gives the number of tokens instead of a cost. The budget is kept with a guess, which is high |
 | Docker is missing, or the container can't start | The review ends with Docker's own explanation. It never falls back to running tests outside the container |

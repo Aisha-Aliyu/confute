@@ -300,8 +300,9 @@ def test_does_not_work_forever(code: Checkout, monkeypatch: pytest.MonkeyPatch) 
 
     desk = Tools(code, prove, lambda text: None)
 
-    with pytest.raises(AgentError, match="It took longer than"):
-        run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
+    result, _ = run([use("prove", **CLAIM), say("Done.")], desk, monkeypatch)
+
+    assert result.stopped.startswith("It took longer than")
 
 
 def test_only_gives_a_cost_that_it_knows(

@@ -307,6 +307,21 @@ def test_review_posts_nothing_unless_it_is_asked_to(
     assert len(github.sent("POST", REVIEWS_PATH)) == 1
 
 
+@pytest.mark.parametrize("broke", [True, False])
+def test_a_review_without_a_single_test_has_failed(
+    broke: bool,
+    origin: Origin,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    commit = origin.commit({"shop.py": ""})
+    result = Review([], [], Investigation(stopped="Too slow.", broke=broke))
+    monkeypatch.setattr("confute.review.review", lambda *arguments: result)
+
+    assert main(["review", "amina/shop#7"], pull_request(commit, commit, commit)) == 1
+    assert capsys.readouterr().err == "confute: Too slow.\n"
+
+
 @pytest.mark.parametrize("budget", ["0", "-1", "1000", "nan", "much"])
 def test_review_refuses_a_strange_budget(
     budget: str, capsys: pytest.CaptureFixture[str]

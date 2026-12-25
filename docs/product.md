@@ -34,7 +34,7 @@ These are starting targets. The benchmark will correct them.
 
 | Quality | Target | How it is measured |
 | --- | --- | --- |
-| Trust | At least 9 of 10 reported bugs are real | Benchmark with planted bugs and clean pull requests |
+| Trust | At least 9 of 10 reported bugs are real | Benchmark of pull requests with known bugs and clean ones |
 | Speed | Under 5 minutes for a pull request of up to 400 changed lines | Timed in GitHub Actions, 95th percentile |
 | Cost | A spending limit on every review, set by the user | Recorded in each report |
 | Safety | Code from a pull request never sees a token, a key or the network | Tests that try to break out, run in CI |

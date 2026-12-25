@@ -23,7 +23,7 @@ from confute.errors import ReadableError
 from confute.sandbox import SandboxError
 from confute.tools import Claim, Read, Search, Tools
 
-MOST_STEPS = 60
+MOST_STEPS = 40
 LONGEST = 20 * 60  # seconds
 RETRIES = 7  # about a minute, so that a limit per minute is over by then
 
@@ -41,6 +41,7 @@ class Investigation:
     steps: int | None = None
     tokens: int | None = None
     stopped: str = ""  # why it ended early, empty if it did not
+    broke: bool = False  # it ended because of an error, and not because of a limit
 
 
 async def investigate(
@@ -107,9 +108,9 @@ async def investigate(
                         _explain_wait(message, tools.tell)
                     if isinstance(message, ResultMessage):
                         return _sum_up(message)
-        except TimeoutError as error:
+        except TimeoutError:
             minutes = LONGEST // 60
-            raise AgentError(f"It took longer than {minutes} minutes.") from error
+            return Investigation(stopped=f"It took longer than {minutes} minutes.")
         except ClaudeSDKError as error:
             # The SDK also logs notes, like "[claude-code:unrecognized_model] ...".
             said = [line for line in log if not line.startswith("[claude-code:")]

@@ -194,6 +194,7 @@ def _prove(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
 
 def _review(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
     # Loading the agent takes half a second that the other commands can do without.
+    from confute.agent import AgentError
     from confute.comments import earlier_claims, publish
     from confute.report import report
     from confute.review import review
@@ -204,6 +205,9 @@ def _review(github: GitHub, arguments: argparse.Namespace) -> Iterator[str]:
     yield f"{ref}: {pull.title}"
     with _check_out(github, ref, pull) as code:
         result = review(pull, code, arguments.model, arguments.budget, _tell, earlier)
+    stopped = result.investigation.stopped
+    if stopped and not (result.verdicts or result.known or result.fixed):
+        raise AgentError(stopped)
     yield ""
     yield from report(result)
     if arguments.comment:
