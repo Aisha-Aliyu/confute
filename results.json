@@ -1,0 +1,109 @@
+[
+  {
+    "pull": "pypa/packaging#1171",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "proven": [],
+    "tried": [
+      "refuted",
+      "refuted",
+      "refuted",
+      "refuted",
+      "inconclusive",
+      "refuted"
+    ],
+    "minutes": 13.0,
+    "steps": 25,
+    "tokens": 786739,
+    "cost": null,
+    "stopped": "",
+    "log": [
+      "testing: The new pickle roundtrip tests pass on the new code (baseline sanity check).",
+      "refuted. On the new code the test passes.",
+      "testing: Copy, deepcopy, and pickle roundtrips for Requirement/Marker/Node that worked before the PR still work after (no regression).",
+      "refuted. On the new code the test passes.",
+      "testing: Pickling a bare Marker (via copy.deepcopy/pickle) worked on the old code and must still work on the new code.",
+      "refuted. On the new code the test passes.",
+      "testing: Old-format (packaging 26.1/26.0/25.0) Marker pickle bytes load correctly with the new code.",
+      "refuted. On the new code the test passes.",
+      "testing: Requirement old-format pickle bytes load and setstate error branches behave correctly on the new code.",
+      "inconclusive. On the new code the file does not have exactly one test.",
+      "testing: Requirement old-format (26.1) pickle bytes with nested SpecifierSet/Marker load correctly on new code.",
+      "refuted. On the new code the test passes."
+    ]
+  },
+  {
+    "pull": "jd/tenacity#679",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "proven": [],
+    "tried": [],
+    "minutes": 3.1,
+    "steps": 25,
+    "tokens": 375346,
+    "cost": null,
+    "stopped": "",
+    "log": []
+  },
+  {
+    "pull": "scrapy/w3lib#291",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "proven": [
+      {
+        "claim": {
+          "claim": "http_content_type_encoding previously returned the charset for an unquoted charset value followed by a CRLF line terminator, but the new end boundary makes it return None for the same input.",
+          "path": "w3lib/encoding.py",
+          "line": 23,
+          "rule_path": "w3lib/encoding.py",
+          "rule_line": 32,
+          "test": "from w3lib.encoding import http_content_type_encoding\n\n\ndef test_unquoted_charset_with_trailing_crlf():\n    assert http_content_type_encoding(\"text/html; charset=utf-8\\r\\n\") == \"utf-8\"",
+          "prediction": "assert None == 'utf-8'"
+        },
+        "repaired": true
+      }
+    ],
+    "tried": [
+      "proven"
+    ],
+    "minutes": 3.9,
+    "steps": 9,
+    "tokens": 124646,
+    "cost": null,
+    "stopped": "",
+    "log": [
+      "testing: http_content_type_encoding previously returned the charset for an unquoted charset value followed by a CRLF line terminator, but the new end boundary makes it return None for the same input.",
+      "proven. The old code passes the test and the new code fails it."
+    ]
+  },
+  {
+    "pull": "python-poetry/tomlkit#538",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "proven": [
+      {
+        "claim": {
+          "claim": "Signed infinity word literals (a = +infinity / -infinity) are valid TOML: the tokenizer routes them to _parse_number as number tokens, and float(\"+infinity\") is valid, so they used to parse as infinite floats. The new float-fallback condition only recognizes exactly \"inf\"/\"nan\", so _parse_number now returns None and the parser raises InvalidNumberError for previously valid input.",
+          "path": "tomlkit/parser.py",
+          "line": 795,
+          "rule_path": "tests/test_items.py",
+          "rule_line": 266,
+          "test": "from tomlkit import parse\n\n\ndef test_parser_parses_signed_infinity_words() -> None:\n    # The tokenizer routes \"+infinity\"/\"-infinity\" to _parse_number as number\n    # tokens, and float(\"+infinity\") is valid, so these valid TOML literals\n    # must still parse as infinite floats instead of being rejected.\n    assert parse(\"a = +infinity\")[\"a\"] == float(\"inf\")\n    assert parse(\"a = -infinity\")[\"a\"] == float(\"-inf\")",
+          "prediction": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 13"
+        },
+        "repaired": false
+      }
+    ],
+    "tried": [
+      "inconclusive",
+      "proven"
+    ],
+    "minutes": 5.7,
+    "steps": 20,
+    "tokens": 270588,
+    "cost": null,
+    "stopped": "",
+    "log": [
+      "testing: Signed infinity word literals (a = +infinity / -infinity) are valid TOML: the tokenizer routes them to _parse_number as number tokens, and float(\"+infinity\") is valid, so they used to parse as infinite floats. The new float-fallback condition only recognizes exactly \"inf\"/\"nan\", so _parse_number now returns None and the parser raises InvalidNumberError for previously valid input.",
+      "inconclusive. On the new code the test fails, but not as predicted.",
+      "testing: Signed infinity word literals (a = +infinity / -infinity) are valid TOML: the tokenizer routes them to _parse_number as number tokens, and float(\"+infinity\") is valid, so they used to parse as infinite floats. The new float-fallback condition only recognizes exactly \"inf\"/\"nan\", so _parse_number now returns None and the parser raises InvalidNumberError for previously valid input.",
+      "proven. The old code passes the test and the new code fails it."
+    ]
+  }
+]
