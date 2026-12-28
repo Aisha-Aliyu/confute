@@ -1,0 +1,34 @@
+name: Trial
+
+on:
+  push:
+    branches: [measure-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  released:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: trial
+          persist-credentials: false
+      - run: |
+          cd trial/tests
+          nohup python3.14 ../serve.py > "$RUNNER_TEMP/model.txt" 2>&1 || nohup pipx run --spec uv==0.13.17 uv run --no-project --python 3.14 ../serve.py > "$RUNNER_TEMP/model.txt" 2>&1 &
+          for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:8765/ && break; sleep 1; done
+          curl -s -o /dev/null -w "model answers %{http_code}\n" http://127.0.0.1:8765/ || true
+      - id: review
+        continue-on-error: true
+        uses: Aisha-Aliyu/confute@v1.0.0
+        with:
+          provider-url: http://127.0.0.1:8765
+          provider-key: made-up
+          model: made-up
+          pull-request: pallets/click#3030
+          comment: false
+      - run: |
+          echo "::notice title=released::${{ steps.review.outcome }} ~ $(sed 's/::/: :/g' "$RUNNER_TEMP/review.txt" | tail -c 2500 | tr '\n' '~') ~ $(tail -c 300 "$RUNNER_TEMP/model.txt" | tr '\n' '~')"
