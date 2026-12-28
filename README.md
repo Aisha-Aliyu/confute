@@ -12,7 +12,9 @@ Website, with a real review to read: [confute.vercel.app](https://confute.vercel
 
 ## Where it stands
 
-Confute is under construction. Today the command line reads any pull request you have access to, works out which functions it changes, finds the code that uses them, and proves a bug with a test you write. `confute review` hands that work to an agent. It has proven its first real bug, and I'm measuring now how many it finds. The [results](https://confute.vercel.app/results) grow every night. The [roadmap](docs/roadmap.md) shows what comes next.
+Version 1.0.0 came out on 28 December 2026. It reviews pull requests of Python projects, in GitHub Actions or on your own machine.
+
+To see how good it is, I let it review twelve pull requests of other projects, a few every night and with a free model. The [results](https://confute.vercel.app/results) show what it finds, what it misses and where it was wrong. One of its reports was a bug in the newest release of pydantic-settings. I found no report of it, so [I wrote one](https://github.com/pydantic/pydantic-settings/issues/1281).
 
 ## Try it
 
@@ -118,14 +120,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: Aisha-Aliyu/confute@main
+      - uses: Aisha-Aliyu/confute@v1.0.0
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
 Confute comments on the line of each bug it proved and adds the test. If it proves nothing, it stays silent. After your next push it runs those tests again, so a bug that is still there isn't reported twice, and one that is gone gets marked as fixed.
 
-Pull requests from forks are skipped, because GitHub gives them no key. [action.yml](action.yml) has the other options. There is no release yet, so `main` is the newest code.
+Pull requests from forks are skipped, because GitHub gives them no key. [action.yml](action.yml) has the other options.
 
 ### Map a change
 

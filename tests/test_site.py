@@ -139,6 +139,10 @@ def test_the_results_page_lists_the_cases_of_the_benchmark() -> None:
     ]
     assert [row["data-pull"] for row in rows] == [case.pull for case in cases]
     assert ["data-bug" in row for row in rows] == [bool(case.broke) for case in cases]
+    assert [row.get("data-besides") for row in rows] == [
+        "new bug" if case.new_bug else "false alarm" if case.false_alarm else None
+        for case in cases
+    ]
     broke = [case.broke or "Nothing that anybody knows of" for case in cases]
     assert re.findall("|".join(map(re.escape, set(broke))), page.text) == broke
 
@@ -159,14 +163,14 @@ UNCLEAR = Proven(claim=FINDING.claim, repaired=None)
             [[OTHER, YES], [], []],
             ["Yes", "No", "Stayed silent"],
             "1 of 2",
-            "1 more thing,",
+            "It also reported one thing I still have to read.",
         ),
         ([[YES], [YES], []], ["Yes", "Yes", "Stayed silent"], "2 of 2", "nothing else"),
         (
             [[UNCLEAR], [], [OTHER]],
             ["Needs a look", "No", "Needs a look"],
             "0 of 2",
-            "It also reported 2 more things",
+            "It also reported 2 things I still have to read.",
         ),
     ],
 )
@@ -196,6 +200,30 @@ def test_the_results_page_sums_up_the_benchmark(
     assert [each["time"] for each in shown] == times[: len(answers)]
     assert headline == count
     assert text in below
+
+
+def test_the_results_page_says_what_became_of_the_other_reports() -> None:
+    other = {"minutes": 2, "stopped": "", "proven": [{"repaired": False}]}
+    besides = ["new bug", "false alarm", None, "new bug"]
+    cases = [
+        {"pull": str(n), "bug": n == 0, "besides": b} for n, b in enumerate(besides)
+    ]
+    results = [{"pull": case["pull"], **other} for case in cases]
+
+    shown, _, one_missing = summarize(cases, results[:3])
+    _, _, complete = summarize(cases, results)
+
+    assert [each["answer"] for each in shown] == [
+        "A new bug",
+        "False alarm",
+        "Needs a look",
+    ]
+    results[0]["proven"] = [{"repaired": False}] * 2
+    shown, _, _ = summarize(cases, results)
+    assert shown[0]["answer"] == "Needs a look"  # I only read one of the two
+    one_each = "one false alarm, and one thing I still have to read"
+    assert f"It also reported a bug that nobody had noticed, {one_each}." in one_missing
+    assert f"It also reported 2 bugs that nobody had noticed, {one_each}." in complete
 
 
 def summarize(cases: object, results: object) -> tuple[list[dict[str, str]], str, str]:

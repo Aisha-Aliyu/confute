@@ -37,6 +37,9 @@ class Case(BaseModel):
     pull: str
     broke: str = ""  # empty if nobody had to repair it since
     repaired_in: str = ""
+    # What I think of anything else that Confute reported, once I have read it.
+    new_bug: str = ""
+    false_alarm: str = ""
 
 
 class Proven(BaseModel):
