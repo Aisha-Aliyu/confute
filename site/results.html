@@ -80,7 +80,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr data-pull="pydantic/pydantic-settings#769" data-bug>
+          <tr data-pull="pydantic/pydantic-settings#769" data-bug data-besides="new bug">
             <th scope="row">
               <div>
                 <a href="https://github.com/pydantic/pydantic-settings/pull/769">pydantic-settings#769</a>
@@ -107,7 +107,7 @@
             </th>
             <td><div><span class="wait"></span></div></td>
           </tr>
-          <tr data-pull="python-poetry/tomlkit#538">
+          <tr data-pull="python-poetry/tomlkit#538" data-besides="false alarm">
             <th scope="row">
               <div>
                 <a href="https://github.com/python-poetry/tomlkit/pull/538">tomlkit#538</a>
@@ -191,6 +191,37 @@
         </tbody>
       </table>
 
+      <div class="split" id="besides">
+        <section class="before">
+          <h2>What it reported besides</h2>
+          <p>
+            Some reports aren't about the bug I know of. I read these by hand. Below is what I
+            think of them on 28 December 2026.
+          </p>
+        </section>
+        <div class="after">
+          <dl class="pairs">
+            <div>
+              <dt>A new bug, in pydantic-settings#769</dt>
+              <dd>
+                Since this pull request, a list of paths, secrets or bytes on the command line
+                can't hold a number any more. <code>--folders '["2024"]'</code> worked before,
+                and now it raises an error. The change came out in February. The newest
+                release, 2.16.4, still has the bug, and I found no report of it.
+              </dd>
+            </div>
+            <div>
+              <dt>A false alarm, in tomlkit#538</dt>
+              <dd>
+                Confute said that <code>a = +infinity</code> is valid TOML and has to keep
+                working. TOML only has <code>+inf</code>, so the pull request was right. The
+                test shows that something changed. It can't show that the change is wrong.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
       <div class="split">
         <section class="before">
           <h2>What counts as found</h2>
@@ -219,8 +250,16 @@
               <dd>Nobody knows of a bug in this one, and Confute reported none.</dd>
             </div>
             <div>
+              <dt>A new bug</dt>
+              <dd>It proved something that nobody had noticed, and I agree with it.</dd>
+            </div>
+            <div>
+              <dt>False alarm</dt>
+              <dd>Its test fails, but the pull request was right.</dd>
+            </div>
+            <div>
               <dt>Needs a look</dt>
-              <dd>It proved something that isn't clearly the known bug. I check these by hand.</dd>
+              <dd>It proved something besides the known bug, and I haven't read it yet.</dd>
             </div>
           </dl>
         </div>
@@ -236,8 +275,8 @@
             rely on.
           </p>
           <p>
-            Somebody noticed each of these six bugs. The ones that nobody noticed are
-            missing here.
+            I chose these pull requests for bugs that somebody noticed. How many others are in
+            there, nobody knows.
           </p>
           <p>
             The model may have seen these projects while it was trained.

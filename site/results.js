@@ -4,40 +4,49 @@
 const ADDRESS =
   "https://raw.githubusercontent.com/Aisha-Aliyu/confute/benchmark-results/results.json";
 
-// cases: [{ pull, bug }], where bug says whether the pull request broke something
+const READ = { "new bug": "A new bug", "false alarm": "False alarm" };
+
+// cases: [{ pull, bug, besides }], where bug says whether the pull request broke something,
+// and besides what I think of anything else that was reported, once I have read it
 // results: the list that benchmark/measure.py writes
 export function summarize(cases, results) {
   const answers = new Map();
   let bugs = 0;
   let found = 0;
-  let others = 0;
-  for (const { pull, bug } of cases) {
+  const others = { "new bug": 0, "false alarm": 0, unread: 0 };
+  for (const { pull, bug, besides } of cases) {
     const result = results.find((each) => each.pull === pull);
     if (!result) continue;
     const right = result.proven.some((each) => each.repaired);
     let answer = bug ? "No" : "Stayed silent";
-    if (result.proven.length > 0) answer = right ? "Yes" : "Needs a look";
+    if (result.proven.length > 0) answer = right ? "Yes" : (READ[besides] ?? "Needs a look");
     let time = `${result.minutes} ${result.minutes === 1 ? "minute" : "minutes"}`;
     if (result.stopped) time += ", stopped early";
     answers.set(pull, { answer, time });
     bugs += bug ? 1 : 0;
     found += right ? 1 : 0;
-    others += result.proven.filter((each) => !each.repaired).length;
+    others[besides ?? "unread"] += result.proven.filter((each) => !each.repaired).length;
   }
+  const also = describe(others);
 
   if (answers.size < cases.length) {
     let text = "reviewed so far.";
     if (bugs === 1) text += ` It ${found ? "found" : "hasn't proven"} the one bug in them.`;
     if (bugs > 1) text += ` It found ${found} of the ${bugs} bugs in them.`;
+    if (also) text += ` It also reported ${also}.`;
     text += " A free model does a few every night, so this page fills up by itself.";
     return { answers, count: `${answers.size} of ${cases.length}`, text };
   }
-  let text = "bugs found by a free model. It reported nothing else.";
-  if (others > 0) {
-    const things = others === 1 ? "1 more thing" : `${others} more things`;
-    text = `bugs found by a free model. It also reported ${things}, which I check by hand.`;
-  }
+  const text = `bugs found by a free model. It ${also ? `also reported ${also}` : "reported nothing else"}.`;
   return { answers, count: `${found} of ${bugs}`, text };
+}
+
+function describe({ "new bug": fresh, "false alarm": wrong, unread }) {
+  const parts = [];
+  if (fresh) parts.push(fresh === 1 ? "a bug that nobody had noticed" : `${fresh} bugs that nobody had noticed`);
+  if (wrong) parts.push(wrong === 1 ? "one false alarm" : `${wrong} false alarms`);
+  if (unread) parts.push(unread === 1 ? "one thing I still have to read" : `${unread} things I still have to read`);
+  return new Intl.ListFormat("en").format(parts);
 }
 
 async function load(model) {
@@ -60,7 +69,11 @@ function span(text, style) {
 async function show() {
   const table = document.querySelector("table");
   const rows = [...table.tBodies[0].rows];
-  const cases = rows.map((row) => ({ pull: row.dataset.pull, bug: "bug" in row.dataset }));
+  const cases = rows.map(({ dataset }) => ({
+    pull: dataset.pull,
+    bug: "bug" in dataset,
+    besides: dataset.besides,
+  }));
   let missing = "Not reviewed yet";
   let summary;
   try {

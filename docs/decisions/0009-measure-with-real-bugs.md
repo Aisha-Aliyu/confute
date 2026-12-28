@@ -18,7 +18,7 @@ Option 3. `benchmark/cases.toml` lists twelve pull requests from 2026, from seve
 
 A bug got into the list when a test for it passed before the pull request, failed with it, and passed again after the repair. These tests are in `benchmark/bugs`.
 
-The repair also decides whether Confute found the bug. Every finding comes with a test, and that test runs on the repaired code. If it passes there, the finding is about that bug. I read the other findings by hand.
+The repair also decides whether Confute found the bug. Every finding comes with a test, and that test runs on the repaired code. If it passes there, the finding is about that bug. I read the other findings by hand, and `cases.toml` says what they turned out to be.
 
 A review that runs out of time or steps counts as it is, because that is what a user would get too. A review that breaks off because of an error doesn't count, and is repeated.
 

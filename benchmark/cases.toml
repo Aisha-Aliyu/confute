@@ -3,11 +3,15 @@
 # The tests in bugs/ show each bug, for example:
 #
 #     uv run confute prove scrapy/w3lib#291 benchmark/bugs/w3lib-291.py --expect "assert None"
+#
+# When Confute reports anything else, I read it and write down whether it is a new_bug
+# or a false_alarm.
 
 [[case]]
 pull = "pydantic/pydantic-settings#769"
 broke = "A set can't be given on the command line any more."
 repaired_in = "4933f06402ed55e32bcdcefd6c8f59ffe1fefd24"
+new_bug = "A list of paths, secrets or bytes can't hold a number any more."
 
 [[case]]
 pull = "marshmallow-code/marshmallow#2909"
@@ -19,6 +23,7 @@ repaired_in = "389aab8b2688f7a1df41c2dd7797eeb18c8baff9"
 
 [[case]]
 pull = "python-poetry/tomlkit#538"
+false_alarm = "It took +infinity for valid TOML, but TOML only has +inf."
 
 [[case]]
 pull = "scrapy/w3lib#291"
