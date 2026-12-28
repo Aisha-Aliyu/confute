@@ -19,6 +19,10 @@ jobs:
     steps:
       # The version from main, so that new code doesn't get the key before it is merged.
       - uses: Aisha-Aliyu/confute@main
+        # The free model has a limit per day. A pull request isn't wrong because of that.
+        continue-on-error: true
         with:
-          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          provider-url: https://openrouter.ai/api
+          provider-key: ${{ secrets.OPENROUTER_API_KEY }}
+          model: nvidia/nemotron-3.5-super-vl:free
+          budget: 10

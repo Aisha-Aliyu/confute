@@ -18,14 +18,16 @@ export function summarize(cases, results) {
     const result = results.find((each) => each.pull === pull);
     if (!result) continue;
     const right = result.proven.some((each) => each.repaired);
+    const rest = result.proven.filter((each) => !each.repaired).length;
+    const read = rest === 1 ? besides : undefined; // I have read one report, and no other
     let answer = bug ? "No" : "Stayed silent";
-    if (result.proven.length > 0) answer = right ? "Yes" : (READ[besides] ?? "Needs a look");
+    if (result.proven.length > 0) answer = right ? "Yes" : (READ[read] ?? "Needs a look");
     let time = `${result.minutes} ${result.minutes === 1 ? "minute" : "minutes"}`;
     if (result.stopped) time += ", stopped early";
     answers.set(pull, { answer, time });
     bugs += bug ? 1 : 0;
     found += right ? 1 : 0;
-    others[besides ?? "unread"] += result.proven.filter((each) => !each.repaired).length;
+    others[read ?? "unread"] += rest;
   }
   const also = describe(others);
 

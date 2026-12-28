@@ -1,4 +1,4 @@
-name: Confute
+name: Confute code review
 description: Reviews a pull request and only reports the bugs that a test proves
 author: Aisha Aliyu
 branding:

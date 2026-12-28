@@ -30,7 +30,7 @@ Version 1 is for Python projects that already use pytest.
 
 ## How well it has to do it
 
-These are starting targets. The benchmark will correct them.
+These are the targets. The [results](https://confute.vercel.app/results) show how far it still has to go.
 
 | Quality | Target | How it is measured |
 | --- | --- | --- |

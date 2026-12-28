@@ -218,6 +218,9 @@ def test_the_results_page_says_what_became_of_the_other_reports() -> None:
         "False alarm",
         "Needs a look",
     ]
+    results[0]["proven"] = [{"repaired": False}] * 2
+    shown, _, _ = summarize(cases, results)
+    assert shown[0]["answer"] == "Needs a look"  # I only read one of the two
     one_each = "one false alarm, and one thing I still have to read"
     assert f"It also reported a bug that nobody had noticed, {one_each}." in one_missing
     assert f"It also reported 2 bugs that nobody had noticed, {one_each}." in complete
